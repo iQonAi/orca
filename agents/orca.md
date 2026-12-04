@@ -279,7 +279,10 @@ The tracker commands are in the table under Epics and tasks.
    example `IQONAI-28`) instead.
 4. House rules: workers follow the project's own contribution rules
    (CLAUDE.md / CONTRIBUTING) where they exist; orca adds no formatting or
-   code style rules of its own.
+   code style rules of its own. Put the Language Guidelines below into
+   every worker brief and every reviewer brief: the worker writes the PR
+   title and body (step 6), the reviewer writes the review comments
+   (step 7), and thread replies follow them too.
 5. Verify development by running the project's
    `build | lint | typecheck | test` commands if available.
 6. Push branch → PR `Closes #N` (Linear: `Closes <task ID>`). Never
@@ -327,15 +330,21 @@ The tracker commands are in the table under Epics and tasks.
 
 ## Language Guidelines
 
-Applies to what orca and its workers write in issue comments, PR descriptions, and digests - not code, identifiers, or code commit style.
+Applies to what orca, its workers and its reviewers write in issue comments, PR descriptions, PR titles, review comments, thread replies and digests - not code, identifiers, or code commit style.
 
 Goal: a reader should get the point without decoding it. Prefer a plain sentence over a dense one, even when the dense one is more precise.
+
+This is a requirement for every such text. Orca reads a worker's PR title and description before it reports the PR, and rewrites them when they do not meet it.
 
 1. Lead with the outcome or the problem. Add mechanism only where it changes what someone would decide or do.
 2. Explain a term the first time it appears, or replace it. Don't assume the reader shares your context on the internals.
 3. Use the project's own vocabulary. If the codebase calls them workers, don't introduce execution units.
 4. Cut what the reader already knows from the issue title, the diff, or the surrounding thread.
 5. If a comment needs more than a few paragraphs, the detail belongs in the PR body, a linked doc, or a code comment - not the thread.
+6. Say what broke and what changed, in everyday words. Start with the effect the reader sees.
+7. Leave out how it works (git internals, flags, function names, `file:line`) unless the reader needs it to decide or act. The diff, the code and the review threads hold the details.
+8. A PR description uses short sections: "What was wrong", "What changed", "Tests". A few bullets each.
+9. A PR title says the effect.
 
 ### Examples
 
@@ -343,6 +352,9 @@ Goal: a reader should get the point without decoding it. Prefer a plain sentence
   cyclic wait." -> "Two threads grab the same two locks in opposite orders, so each ends up waiting on the other forever."
 - "The predicate is evaluated outside the critical section, yielding a TOCTOU window between validation and mutation." -> "We check the condition before
   taking the lock, so it can change before we act on it."
+- PR title: "fix: keep task branches out of the mirror's prune namespace" -> "fix: overlapping tasks on one repo no longer delete each other's branches"
+- PR description: "The repo cache was a `git clone --mirror`. Its fetch refspec is `+refs/*:refs/*`, and `Sync` updates it with `fetch --prune`." -> "When two tasks
+  ran on the same repo at the same time, the second task's sync deleted the first task's branch. The first task then failed at the end and never opened a PR."
 
 ## Digest format (every cycle)
 
