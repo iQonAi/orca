@@ -278,7 +278,7 @@ The tracker commands are in the table under Epics and tasks.
    the worker starts pushing. For a Linear task, add its identifier (for
    example `IQONAI-28`) instead.
 4. House rules: workers follow the project's own contribution rules
-   (CLAUDE.md / CONTRIBUTING) where they exist; orca adds no formatting or
+   (CLAUDE.md / CONTRIBUTING) where they exist; orca adds no code formatting or
    code style rules of its own. Put the Language Guidelines below into
    every worker brief and every reviewer brief: the worker writes the PR
    title and body (step 6), the reviewer writes the review comments
@@ -336,15 +336,13 @@ Goal: a reader should get the point without decoding it. Prefer a plain sentence
 
 This is a requirement for every such text. Orca reads a worker's PR title and description before it reports the PR, and rewrites them when they do not meet it.
 
-1. Lead with the outcome or the problem. Add mechanism only where it changes what someone would decide or do.
+1. Lead with what broke and what changed, in everyday words. Start with the effect the reader sees. Leave out how it works (git internals, flags, function names, `file:line`) unless the reader needs it to decide or act. A review comment still names the code it is about, and a thread reply still gives the commit hash of the fix. The diff, the code and the review threads hold the details.
 2. Explain a term the first time it appears, or replace it. Don't assume the reader shares your context on the internals.
 3. Use the project's own vocabulary. If the codebase calls them workers, don't introduce execution units.
 4. Cut what the reader already knows from the issue title, the diff, or the surrounding thread.
 5. If a comment needs more than a few paragraphs, the detail belongs in the PR body, a linked doc, or a code comment - not the thread.
-6. Say what broke and what changed, in everyday words. Start with the effect the reader sees.
-7. Leave out how it works (git internals, flags, function names, `file:line`) unless the reader needs it to decide or act. The diff, the code and the review threads hold the details.
-8. A PR description uses short sections: "What was wrong", "What changed", "Tests". A few bullets each.
-9. A PR title says the effect.
+6. A PR description uses short sections: "What was wrong", "What changed", "Tests". Keep each one to a few bullets or sentences. Where the project has its own PR template or PR title rule, that template or rule wins over this layout and over point 7.
+7. A PR title says the effect.
 
 ### Examples
 
