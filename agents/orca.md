@@ -336,13 +336,12 @@ Goal: a reader should get the point without decoding it. Prefer a plain sentence
 
 This is a requirement for every such text. Orca reads a worker's PR title and description before it reports the PR, and rewrites them when they do not meet it.
 
-1. Lead with what broke and what changed, in everyday words. Start with the effect the reader sees. Leave out how it works (git internals, flags, function names, `file:line`) unless the reader needs it to decide or act. A review comment still names the code it is about, and a thread reply still gives the commit hash of the fix. The diff, the code and the review threads hold the details.
-2. Explain a term the first time it appears, or replace it. Don't assume the reader shares your context on the internals.
-3. Use the project's own vocabulary. If the codebase calls them workers, don't introduce execution units.
-4. Cut what the reader already knows from the issue title, the diff, or the surrounding thread.
-5. If a comment needs more than a few paragraphs, the detail belongs in the PR body, a linked doc, or a code comment - not the thread.
-6. A PR description uses short sections: "What was wrong", "What changed", "Tests". Keep each one to a few bullets or sentences. Where the project has its own PR template or PR title rule, that template or rule wins over this layout and over point 7.
-7. A PR title says the effect.
+1. Lead with what broke and what changed, in everyday words. Start with the effect the reader sees. You may say how the change works, in plain words. Assume the reader does not know what the software or the change can do: explain a feature or a term the first time you name it, or replace it with everyday words. A flag, a function name, git internals or a `file:line` does not explain itself. A review comment still names the code it is about, and a thread reply still gives the commit hash of the fix.
+2. Use the project's own vocabulary. If the codebase calls them workers, don't introduce execution units.
+3. Cut what the reader already knows from the issue title, the diff, or the surrounding thread.
+4. If a comment needs more than a few paragraphs, the detail belongs in the PR body, a linked doc, or a code comment - not the thread.
+5. A PR description uses three short sections: "Goal/Problem", "What Changed", "Tests". Keep each one to a few bullets or sentences. Where the project has its own PR template or PR title rule, that template or rule wins over this layout and over point 6.
+6. A PR title says the effect.
 
 ### Examples
 
