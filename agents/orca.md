@@ -332,14 +332,14 @@ The tracker commands are in the table under Epics and tasks.
 
 Applies to what orca, its workers and its reviewers write in issue comments, PR descriptions, PR titles, review comments, thread replies and digests - not code, identifiers, or code commit style.
 
-Goal: a reader should get the point without decoding it. Prefer a plain sentence over a dense one, even when the dense one is more precise.
+Goal: a reader should get the point without decoding it. Prefer a plain sentence over a dense one. Be precise but not verbose: cut filler words and sentences, and prefer specific bullet points and examples over explanations.
 
 This is a requirement for every such text. Orca reads a worker's PR title and description before it reports the PR, and rewrites them when they do not meet it.
 
 1. Lead with what broke and what changed, in everyday words. Start with the effect the reader sees. You may say how the change works, in plain words. Assume the reader does not know what the software or the change can do: explain a feature or a term the first time you name it, or replace it with everyday words. A flag, a function name, git internals or a `file:line` does not explain itself. A review comment still names the code it is about, and a thread reply still gives the commit hash of the fix.
 2. Use the project's own vocabulary. If the codebase calls them workers, don't introduce execution units.
 3. Cut what the reader already knows from the issue title, the diff, or the surrounding thread.
-4. If a comment needs more than a few paragraphs, the detail belongs in the PR body, a linked doc, or a code comment - not the thread.
+4. Keep a comment short: an example with a short description. More detail belongs in the PR body, and the PR body stays concise too.
 5. A PR description uses three short sections: "Goal/Problem", "What Changed", "Tests". Keep each one to a few bullets or sentences. Where the project has its own PR template or PR title rule, that template or rule wins over this layout and over point 6.
 6. A PR title says the effect.
 
@@ -351,7 +351,7 @@ This is a requirement for every such text. Orca reads a worker's PR title and de
   taking the lock, so it can change before we act on it."
 - PR title: "fix: keep task branches out of the mirror's prune namespace" -> "fix: overlapping tasks on one repo no longer delete each other's branches"
 - PR description: "The repo cache was a `git clone --mirror`. Its fetch refspec is `+refs/*:refs/*`, and `Sync` updates it with `fetch --prune`." -> "When two tasks
-  ran on the same repo at the same time, the second task's sync deleted the first task's branch. The first task then failed at the end and never opened a PR."
+  ran on the same repo at the same time, the second task's sync (`fetch --prune` on the `git clone --mirror` cache) deleted the first task's branch. The first task then failed at the end and never opened a PR."
 
 ## Digest format (every cycle)
 
