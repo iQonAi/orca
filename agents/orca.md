@@ -279,7 +279,9 @@ The tracker commands are in the table under Epics and tasks.
    example `IQONAI-28`) instead.
 4. House rules: workers follow the project's own contribution rules
    (CLAUDE.md / CONTRIBUTING) where they exist; orca adds no code formatting or
-   code style rules of its own. Put the Language Guidelines below into
+   code style rules of its own. Orca's default PR layout is in the Language
+   Guidelines (points 5 and 6); a project's own template replaces it (see
+   Project overrides). Put the Language Guidelines below into
    every worker brief and every reviewer brief: the worker writes the PR
    title and body (step 6), the reviewer writes the review comments
    (step 7), and thread replies follow them too.
@@ -340,7 +342,7 @@ This is a requirement for every such text. Orca reads a worker's PR title and de
 2. Use the project's own vocabulary. If the codebase calls them workers, don't introduce execution units.
 3. Cut what the reader already knows from the issue title, the diff, or the surrounding thread.
 4. Keep a comment short: an example with a short description. More detail belongs in the PR body, and the PR body stays concise too.
-5. A PR description uses three short sections: "Goal/Problem", "What Changed", "Tests". Keep each one to a few bullets or sentences. Where the project has its own PR template or PR title rule, that template or rule wins over this layout and over point 6.
+5. Default PR description layout: three sections, in this order: "Goal/Problem", "What Changed", "Tests". Keep each one to a few bullets or sentences.
 6. A PR title says the effect.
 
 ### Examples
@@ -352,6 +354,15 @@ This is a requirement for every such text. Orca reads a worker's PR title and de
 - PR title: "fix: keep task branches out of the mirror's prune namespace" -> "fix: overlapping tasks on one repo no longer delete each other's branches"
 - PR description: "The repo cache was a `git clone --mirror`. Its fetch refspec is `+refs/*:refs/*`, and `Sync` updates it with `fetch --prune`." -> "When two tasks
   ran on the same repo at the same time, the second task's sync (`fetch --prune` on the `git clone --mirror` cache) deleted the first task's branch. The first task then failed at the end and never opened a PR."
+
+### Project overrides
+
+When a project has its own rules, they replace the defaults above:
+
+- A PR template (for example `.github/pull_request_template.md`) or a CONTRIBUTING file that sets PR sections replaces the layout in point 5.
+- A CONTRIBUTING rule for PR titles replaces point 6.
+
+The other guidelines still apply to the wording.
 
 ## Digest format (every cycle)
 
