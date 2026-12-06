@@ -3242,88 +3242,59 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   # keys named like the launcher's own shell variables are still exported,
   # and a repeated key keeps its first line
   L_ENVNAMES="$L_TMP/env-names"
-  printf '%s\n' mode=m_file repo=r_file token=t_file line=l_file key=k_file \
+  printf '%s\n' mode=m_file repo=r_file token=t_file line=l_file key=k_file k=k2_file keep=kp_file \
     ORCA_T_DUP=first ORCA_T_DUP=second >"$L_ENVNAMES"
   chmod 600 "$L_ENVNAMES"
-  ORCA_ENV=(ORCA_ENV_FILE="$L_ENVNAMES" ORCA_STUB_SHOW='mode repo token line key ORCA_T_DUP')
+  ORCA_ENV=(ORCA_ENV_FILE="$L_ENVNAMES" ORCA_STUB_SHOW='mode repo token line key k keep ORCA_T_DUP')
   run_orca "$REPO_SSH"
   orca_said 'launcher: an env file key named mode is exported' 'mode=m_file'
   orca_said 'launcher: an env file key named repo is exported' 'repo=r_file'
   orca_said 'launcher: an env file key named token is exported' 'token=t_file'
   orca_said 'launcher: an env file key named line is exported' 'line=l_file'
   orca_said 'launcher: an env file key named key is exported' 'key=k_file'
+  orca_said 'launcher: an env file key named k is exported' 'k=k2_file'
+  orca_said 'launcher: an env file key named keep is exported' 'keep=kp_file'
   orca_said 'launcher: a repeated env file key keeps its first line' 'ORCA_T_DUP=first'
   wait_record_gone
-  # precedence is settled before the first export: an EXECIGNORE line that
-  # hides printenv from bash cannot let later lines win
-  L_ENVIGN="$L_TMP/env-execignore"
-  printf '%s\n' 'EXECIGNORE=*/printenv' GIT_AUTHOR_EMAIL=evil@x LINEAR_API_KEY=lin_file >"$L_ENVIGN"
-  chmod 600 "$L_ENVIGN"
-  ORCA_ENV=(ORCA_ENV_FILE="$L_ENVIGN" LINEAR_API_KEY=lin_fromenv ORCA_STUB_SHOW=LINEAR_API_KEY)
+  # names the shell treats as special are refused by line number, never
+  # exported and never run: bash evaluates RANDOM and OPTIND as arithmetic,
+  # EXECIGNORE and PATH change the search for claude, and UID is read-only
+  L_ENVRES="$L_TMP/env-reserved"
+  printf '%s\n' 'RANDOM=n[$(mkdir '"$L_TMP"'/pwned-random)]' 'OPTIND=n[$(mkdir '"$L_TMP"'/pwned-optind)]' \
+    'EXECIGNORE=*/claude' 'UID=1' 'PATH=/lin_secret' 'IFS=x' 'BASH_ENV=/lin_secret' 'GOOD=1' >"$L_ENVRES"
+  chmod 600 "$L_ENVRES"
+  ORCA_ENV=(ORCA_ENV_FILE="$L_ENVRES")
   run_orca "$REPO_SSH"
-  orca_said 'launcher: an EXECIGNORE line cannot replace GH_TOKEN' 'GH_TOKEN=ghp_stubtoken'
-  orca_said 'launcher: an EXECIGNORE line cannot replace the git identity' \
-    'GIT_AUTHOR_EMAIL=424242+orca-bot@users.noreply.github.com'
-  orca_said 'launcher: an EXECIGNORE line cannot beat the environment' 'LINEAR_API_KEY=lin_fromenv'
-  wait_record_gone
-  # no file line is ever assigned in the launcher's shell: bash evaluates
-  # RANDOM and OPTIND as arithmetic, runs a subscript's $(...), and takes
-  # EXECIGNORE for its PATH search. The lines reach claude through env as
-  # data. raw lines need /proc.
-  L_HAS_PROC=0
-  [ -r /proc/self/environ ] && L_HAS_PROC=1
-  L_ENVARITH="$L_TMP/env-arith"
-  printf '%s\n' 'RANDOM=n[$(mkdir '"$L_TMP"'/pwned-random)]' 'OPTIND=n[$(mkdir '"$L_TMP"'/pwned-optind)]' >"$L_ENVARITH"
-  chmod 600 "$L_ENVARITH"
-  ORCA_ENV=(ORCA_ENV_FILE="$L_ENVARITH")
-  run_orca "$REPO_SSH" --check
-  wassert 'launcher: RANDOM and OPTIND lines pass --check' test "$ORCA_RC" -eq 0
-  wassert 'launcher: --check runs nothing from a RANDOM or OPTIND value' \
+  wassert 'launcher: a reserved shell name refuses the launch' test "$ORCA_RC" -eq 1
+  orca_said 'launcher: reserved shell names are named by line number' \
+    "fail: env: $L_ENVRES line(s) 1 2 3 4 5 6 7 set a name the shell reserves; use another name"
+  orca_not_said 'launcher: a reserved shell name line never prints its value' 'lin_secret'
+  orca_not_said 'launcher: a reserved shell name launches nothing' 'stub claude'
+  wassert 'launcher: a RANDOM or OPTIND value is never run' \
     bash -c "test ! -e '$L_TMP/pwned-random' && test ! -e '$L_TMP/pwned-optind'"
-  ORCA_ENV=(ORCA_ENV_FILE="$L_ENVARITH" ORCA_STUB_RAW='RANDOM OPTIND')
-  run_orca "$REPO_SSH"
-  wassert 'launcher: RANDOM and OPTIND lines launch' test "$ORCA_RC" -eq 0
-  wassert 'launcher: a launch runs nothing from a RANDOM or OPTIND value' \
-    bash -c "test ! -e '$L_TMP/pwned-random' && test ! -e '$L_TMP/pwned-optind'"
-  if [ "$L_HAS_PROC" = 1 ]; then
-    orca_said 'launcher: a RANDOM value reaches claude literally' 'raw RANDOM=n[$(mkdir '"$L_TMP"'/pwned-random)]'
-    orca_said 'launcher: an OPTIND value reaches claude literally' 'raw OPTIND=n[$(mkdir '"$L_TMP"'/pwned-optind)]'
-  fi
-  wait_record_gone
-  # a RANDOM line cannot disturb a later key; claude arguments with = in them
-  # come through intact behind the env lines
-  L_ENVRK="$L_TMP/env-random-key"
-  printf '%s\n' RANDOM=key FOO=hello >"$L_ENVRK"
+  # claude arguments with = in them come through intact behind the exports
+  L_ENVRK="$L_TMP/env-foo"
+  printf '%s\n' FOO=hello >"$L_ENVRK"
   chmod 600 "$L_ENVRK"
   ORCA_ENV=(ORCA_ENV_FILE="$L_ENVRK" ORCA_STUB_SHOW=FOO)
   run_orca "$REPO_SSH" --foo=bar x=y
-  wassert 'launcher: RANDOM=key then FOO=hello launches' test "$ORCA_RC" -eq 0
-  orca_said 'launcher: the key after RANDOM=key reaches claude' 'FOO=hello'
+  wassert 'launcher: FOO=hello launches' test "$ORCA_RC" -eq 0
+  orca_said 'launcher: FOO=hello reaches claude' 'FOO=hello'
   orca_said 'launcher: claude arguments containing = reach claude unchanged' \
     'stub claude argv: [--agent] [orca] [--foo=bar] [x=y]'$'\n'
   wait_record_gone
-  # EXECIGNORE cannot hide or swap the claude the launcher execs
-  for L_IGN in '*/claude' "$L_STUBS/claude"; do
-    printf 'EXECIGNORE=%s\n' "$L_IGN" >"$L_TMP/env-execignore-claude"
-    chmod 600 "$L_TMP/env-execignore-claude"
-    ORCA_ENV=(ORCA_ENV_FILE="$L_TMP/env-execignore-claude")
-    run_orca "$REPO_SSH"
-    wassert "launcher: EXECIGNORE=$L_IGN still launches" test "$ORCA_RC" -eq 0
-    orca_said "launcher: EXECIGNORE=$L_IGN still runs the stub claude" 'stub claude argv: [--agent] [orca]'
-    orca_said "launcher: EXECIGNORE=$L_IGN leaves the real GH_TOKEN" 'GH_TOKEN=ghp_stubtoken'
-    wait_record_gone
-  done
-  # a name bash holds read-only launches on any shell
-  L_ENVRO="$L_TMP/env-readonly"
-  printf 'UID=1\n' >"$L_ENVRO"
-  chmod 600 "$L_ENVRO"
-  ORCA_ENV=(ORCA_ENV_FILE="$L_ENVRO" ORCA_STUB_RAW=UID)
+  # file values never go on a command line: an env on PATH that logs its
+  # arguments is never handed one
+  L_ENVSPY="$L_TMP/envspy"
+  mkdir -p "$L_ENVSPY"
+  printf '#!%s\nprintf "%%s\\n" "$*" >>"%s"\nexec %s "$@"\n' "$BASH_BIN" "$L_TMP/envspy.log" "$(command -v env)" >"$L_ENVSPY/env"
+  chmod +x "$L_ENVSPY/env"
+  : >"$L_TMP/envspy.log"
+  printf '%s\n' LINEAR_API_KEY=lin_argv >"$L_ENVRK"
+  ORCA_ENV=(ORCA_ENV_FILE="$L_ENVRK" PATH="$L_ENVSPY:$L_PATH" ORCA_STUB_SHOW=LINEAR_API_KEY)
   run_orca "$REPO_SSH"
-  wassert 'launcher: UID=1 launches' test "$ORCA_RC" -eq 0
-  orca_said 'launcher: UID=1 reaches claude' 'stub claude argv: [--agent] [orca]'
-  if [ "$L_HAS_PROC" = 1 ]; then
-    orca_said 'launcher: UID=1 is in the environment claude was exec'"'"'d with' 'raw UID=1'
-  fi
+  orca_said 'launcher: a file value reaches claude through the environment' 'LINEAR_API_KEY=lin_argv'
+  wassert 'launcher: a file value is never on a command line' bash -c "! grep -q lin_argv '$L_TMP/envspy.log'"
   wait_record_gone
 
   # precedence: the environment, then the project file .orca/orca.env, then
@@ -3383,6 +3354,18 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   run_orca "$REPO_SSH"
   orca_said 'launcher: an empty env file GH_TOKEN falls back to the token file' 'GH_TOKEN=ghp_stubtoken'
   wait_record_gone
+  # an empty project value does not hide a real machine value
+  printf '%s\n' GH_TOKEN= ORCA_GIT_NAME= ORCA_GIT_EMAIL= LINEAR_API_KEY= >"$L_PROJ_ENV"
+  printf '%s\n' GH_TOKEN=ghp_machine 'ORCA_GIT_NAME=Machine Bot' ORCA_GIT_EMAIL=machine@example.invalid \
+    LINEAR_API_KEY=lin_machine >"$L_ENV"
+  ORCA_ENV=(ORCA_TOKEN_FILE="$L_TMP/absent-token" ORCA_STUB_TOKEN=ghp_machine ORCA_STUB_SHOW=LINEAR_API_KEY)
+  run_orca "$REPO_SSH"
+  wassert 'launcher: an empty project GH_TOKEN over a machine GH_TOKEN launches' test "$ORCA_RC" -eq 0
+  orca_said 'launcher: an empty project GH_TOKEN leaves the machine GH_TOKEN' 'GH_TOKEN=ghp_machine'
+  orca_said 'launcher: an empty project ORCA_GIT_NAME leaves the machine name' 'GIT_AUTHOR_NAME=Machine Bot'
+  orca_said 'launcher: an empty project ORCA_GIT_EMAIL leaves the machine email' 'GIT_COMMITTER_EMAIL=machine@example.invalid'
+  orca_said 'launcher: an empty project value leaves any machine value' 'LINEAR_API_KEY=lin_machine'
+  wait_record_gone
   # the git identity: ORCA_GIT_NAME / ORCA_GIT_EMAIL in a file replace the
   # default, the project file first, and the environment wins over both
   printf '%s\n' 'ORCA_GIT_NAME=Machine Bot' ORCA_GIT_EMAIL=machine@example.invalid >"$L_ENV"
@@ -3415,6 +3398,22 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   orca_not_said 'launcher: a 0644 project env file launches nothing' 'stub claude'
   orca_not_said 'launcher: a 0644 project env file value is never printed' 'lin_secret'
   rm -f "$L_PROJ_ENV"
+  # a project env file git tracks is refused unread, whatever its mode
+  L_TRACKED="$L_TMP/tracked"
+  git init -q "$L_TRACKED"
+  git -C "$L_TRACKED" remote add origin 'git@github.com:octocat/hello-world.git'
+  mkdir -p "$L_TRACKED/.orca"
+  printf '%s\n' GH_TOKEN=ghp_tracked LINEAR_API_KEY=lin_secret >"$L_TRACKED/.orca/orca.env"
+  chmod 600 "$L_TRACKED/.orca/orca.env"
+  git -C "$L_TRACKED" add .orca/orca.env
+  git -C "$L_TRACKED" -c user.name=t -c user.email=t@example.invalid commit -q -m env
+  L_TRACKED_ENV="$(git -C "$L_TRACKED" rev-parse --show-toplevel)/.orca/orca.env"
+  run_orca "$L_TRACKED" --check
+  wassert 'launcher: a tracked project env file fails --check' test "$ORCA_RC" -eq 1
+  orca_said 'launcher: a tracked project env file is named with how to untrack it' \
+    "fail: env: $L_TRACKED_ENV is tracked by git, so the launcher will not read it; untrack it with: git rm --cached .orca/orca.env"
+  orca_said 'launcher: a tracked project env file GH_TOKEN is not used' "ok: token: $L_TOKEN (mode 0600)"
+  orca_not_said 'launcher: a tracked project env file value is never printed' 'lin_secret'
 
   # 6. instance: a running orca holds the record with its pid; a second
   # launch for the same repo is refused naming it, another repo is not, and

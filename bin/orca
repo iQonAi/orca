@@ -23,30 +23,32 @@
 # Two optional env files hold variables such as LINEAR_API_KEY, GH_TOKEN and
 # ORCA_GIT_NAME / ORCA_GIT_EMAIL:
 #   project  <repo root>/.orca/orca.env, beside .orca/project.json, in the
-#            checkout of the current directory; keep it out of git
+#            checkout of the current directory; refused when git tracks it
 #   machine  ${XDG_CONFIG_HOME:-~/.config}/orca/orca.env (ORCA_ENV_FILE
 #            overrides)
 # Both are held to the token file's mode rule. A missing file is skipped; a
 # dangling symlink or an unreadable file fails. Each line is KEY=value, taken
 # literally: no quotes, no expansion, never run as shell; one trailing CR is
-# dropped. Blank lines and lines starting with # are skipped.
+# dropped. Blank lines and lines starting with # are skipped. A name the
+# shell treats as special (PATH, IFS, RANDOM, BASH*, ...) fails the check.
 #
 # Precedence, highest first: a variable already set in the environment that
 # started the launcher, the project file, the machine file, then the
 # defaults. For a key a file repeats, the first line wins, and an empty value
-# counts as unset for GH_TOKEN and the identity. The defaults are the token
+# counts as unset, so the next source applies. The defaults are the token
 # in ${XDG_CONFIG_HOME:-~/.config}/orca/token (ORCA_TOKEN_FILE overrides),
 # read only when no other source sets GH_TOKEN, and the identity derived from
 # the login: the login and its <id>+<login>@users.noreply.github.com address.
 # GIT_AUTHOR_* and GIT_COMMITTER_* always come from that resolved identity.
-# The values go to claude's environment only, never into this shell, and are
-# never printed; the launcher's own settings (ORCA_TOKEN_FILE, ORCA_STYLE,
+# The values are exported just before claude replaces this process, never
+# put on a command line, and never printed; the launcher's own settings (ORCA_TOKEN_FILE, ORCA_STYLE,
 # ...) are read from the environment only.
 #
 # Checks, in order (each prints `ok:` or `fail:` with the reason):
 #   1. tools     gh, git, jq, claude and printenv on PATH
 #   2. env       each env file, if present, is mode 0600 or 0400 and every
-#                line is blank, a comment or KEY=value with a valid name
+#                line is blank, a comment or KEY=value with a valid name;
+#                git does not track the project file
 #   3. identity  GH_TOKEN from the environment or an env file, else the
 #                token file, which must exist, not be empty and be mode 0600
 #                or 0400 (a file group or world can read is refused, unread);
@@ -108,7 +110,7 @@ or the branch already exists.
 Files
   <repo root>/.orca/orca.env
       optional project KEY=value lines exported to claude, mode 0600 or
-      0400; keep it out of git
+      0400; refused when git tracks it
   $ENV_FILE
       optional machine KEY=value lines, the same rules (ORCA_ENV_FILE
       overrides)
@@ -347,7 +349,8 @@ file_mode() {
 CR=$(printf '\r')
 # Checks one env file and collects its valid lines.
 #   $1  the env file's path
-# Sets file_lines to the KEY=value lines, each ending in a newline.
+# Sets file_lines to the KEY=value lines with a non-empty value, each ending
+# in a newline.
 load_env_file() {
   file_lines=
   if [ -L "$1" ] && [ ! -e "$1" ]; then
@@ -362,6 +365,7 @@ load_env_file() {
       600 | 0600 | 400 | 0400)
         n=0
         bad=
+        reserved=
         while IFS= read -r line || [ -n "$line" ]; do
           n=$((n + 1))
           line=${line%"$CR"}
@@ -372,17 +376,21 @@ load_env_file() {
             *=*)
               case "$key" in
                 '' | [0-9]* | *[!A-Za-z0-9_]*) bad="$bad $n" ;;
-                *) file_lines="$file_lines$line$NL" ;;
+                BASH* | COMP_* | CDPATH | DIRSTACK | ENV | EPOCHREALTIME | EPOCHSECONDS | \
+                  EUID | EXECIGNORE | FUNCNAME | FUNCNEST | GLOBIGNORE | GLOBSORT | GROUPS | \
+                  HISTCMD | IFS | LINENO | OPTARG | OPTERR | OPTIND | PATH | POSIXLY_CORRECT | \
+                  PPID | PS1 | PS2 | PS4 | RANDOM | SECONDS | SHELLOPTS | SRANDOM | TMOUT | UID)
+                  reserved="$reserved $n"
+                  ;;
+                *) [ "$line" = "$key=" ] || file_lines="$file_lines$line$NL" ;;
               esac
               ;;
             *) bad="$bad $n" ;;
           esac
         done <"$1"
-        if [ -n "$bad" ]; then
-          fail "env: $1 line(s)$bad not KEY=value with a valid variable name"
-        else
-          ok "env: $1 (mode 0${mode#0})"
-        fi
+        [ -z "$bad" ] || fail "env: $1 line(s)$bad not KEY=value with a valid variable name"
+        [ -z "$reserved" ] || fail "env: $1 line(s)$reserved set a name the shell reserves; use another name"
+        [ -n "$bad$reserved" ] || ok "env: $1 (mode 0${mode#0})"
         ;;
       *)
         fail "env: $1 is mode ${mode:-unknown}, not 0600 or 0400 (group or other can read it); run: chmod 600 $1"
@@ -418,8 +426,12 @@ proj_lines=
 proj_root=$(git rev-parse --show-toplevel 2>/dev/null) || proj_root=
 if [ -n "$proj_root" ]; then
   PROJECT_ENV="$proj_root/.orca/orca.env"
-  load_env_file "$PROJECT_ENV"
-  proj_lines=$file_lines
+  if git -C "$proj_root" ls-files --error-unmatch -- .orca/orca.env >/dev/null 2>&1; then
+    fail "env: $PROJECT_ENV is tracked by git, so the launcher will not read it; untrack it with: git rm --cached .orca/orca.env, and add .orca/orca.env to .gitignore"
+  else
+    load_env_file "$PROJECT_ENV"
+    proj_lines=$file_lines
+  fi
 else
   ok "env: no git checkout here; no project env file"
 fi
@@ -689,11 +701,13 @@ while IFS= read -r line; do
 done <<EOF
 $env_lines
 EOF
-# No file line is ever assigned in this shell: bash evaluates some names
-# (RANDOM, OPTIND, ...) as arithmetic on assignment, and EXECIGNORE would
-# change the PATH search for claude. The lines go to env as arguments, as
-# plain data, and env finds claude by the environment's PATH:
-#   env KEY=value... claude --agent orca <claude args>
+# The file lines go to claude through this process's environment, never on a
+# command line, where ps would show them. The load step refuses the names
+# the shell treats as special, so an export runs no code and leaves the PATH
+# search for claude alone. The lines are moved into the positional
+# parameters ahead of the command, and the export loop reads only $1, so a
+# file key named like a launcher variable cannot change the loop:
+#   KEY=value... claude --agent orca <claude args>
 set -- claude --agent orca "$@"
 k=$#
 IFS=$NL
@@ -704,4 +718,8 @@ while [ "$k" -gt 0 ]; do
   shift
   k=$((k - 1))
 done
-exec env "$@"
+while case "$1" in *=*) true ;; *) false ;; esac; do
+  export "$1"
+  shift
+done
+exec "$@"

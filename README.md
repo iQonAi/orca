@@ -156,7 +156,9 @@ neither used nor changed. Setup, once:
 
    - the project file, `.orca/orca.env` at the root of the checkout you
      start orca from, beside `.orca/project.json`. Keep it out of git: add
-     `.orca/orca.env` to the project's `.gitignore`.
+     `.orca/orca.env` to the project's `.gitignore`. The launcher refuses
+     a project file that git tracks, because anyone who can push to the
+     repository could then set orca's environment.
    - the machine file, `~/.config/orca/orca.env` (`ORCA_ENV_FILE`
      overrides).
 
@@ -165,9 +167,12 @@ neither used nor changed. Setup, once:
    `KEY=value`, taken literally: no quotes, no expansion, and the file is
    never run as shell code; one trailing carriage return is dropped. Blank
    lines and lines starting with `#` are skipped; any other line without a
-   valid variable name fails the check with its line number. For a key a
-   file repeats, the first line wins. The values go to claude's environment
-   only, never into the launcher's shell, and are never printed.
+   valid variable name fails the check with its line number, and so does
+   a name the shell treats as special, such as `PATH`, `IFS`, `RANDOM` or
+   any `BASH*` name. For a key a file repeats, the first line wins, and an
+   empty value counts as unset, so the next source applies. The values are
+   exported just before claude starts, never put on a command line where
+   `ps` could show them, and never printed.
 
    An env file can also set `GH_TOKEN`, `ORCA_GIT_NAME` and
    `ORCA_GIT_EMAIL`, for example to give one project its own bot. The
@@ -181,8 +186,7 @@ neither used nor changed. Setup, once:
 
    A `GH_TOKEN` already exported in your shell therefore wins over the
    bot's token; `orca --check` names the source it used and the login.
-   An empty `GH_TOKEN`, `ORCA_GIT_NAME` or `ORCA_GIT_EMAIL` counts as
-   unset. The token file is read only when no other source sets
+   The token file is read only when no other source sets
    `GH_TOKEN`; when none does, the check fails and names every place it
    looked.
 
@@ -338,7 +342,8 @@ fails, naming every failure in one run:
 1. `gh`, `git`, `jq`, `claude` and `printenv` on `PATH`;
 2. each env file, the project's `.orca/orca.env` and the machine's
    `orca.env`, if present, is mode `0600` or `0400` and every line is
-   blank, a comment or `KEY=value`;
+   blank, a comment or `KEY=value`, and git does not track the project
+   file;
 3. a `GH_TOKEN` comes from the environment or an env file, or else the
    token file exists, is not empty and is mode `0600` or `0400`; and
    `gh api user` accepts the token (`running as <login>`);
