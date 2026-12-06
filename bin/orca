@@ -705,8 +705,8 @@ EOF
 # command line, where ps would show them. The load step refuses the names
 # the shell treats as special, so an export runs no code and leaves the PATH
 # search for claude alone. The lines are moved into the positional
-# parameters ahead of the command, and the export loop reads only $1, so a
-# file key named like a launcher variable cannot change the loop:
+# parameters ahead of the command, and the export loop reads only $1 and
+# $#, so a file key named like a launcher variable cannot change the loop:
 #   KEY=value... claude --agent orca <claude args>
 set -- claude --agent orca "$@"
 k=$#
@@ -718,8 +718,12 @@ while [ "$k" -gt 0 ]; do
   shift
   k=$((k - 1))
 done
-while case "$1" in *=*) true ;; *) false ;; esac; do
-  export "$1"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    *=*) ;;
+    *) break ;;
+  esac
+  export "${1?}"
   shift
 done
 exec "$@"
