@@ -30,7 +30,7 @@ the rest and reports a digest each cycle.
 | `scripts/gh-watch.sh`         | Polls a repo's open issues and PRs every 30s (`gh issue list` plus `gh pr list`); exits on any change that a second fetch confirms. Its exit re-invokes orca as a harness task-notification, giving ~30s change detection, ~35s on the poll that sees the change. On a project whose tracker is Linear, it also polls the team's open Linear issues. Enforces one watcher per repo via a pidfile, with `--status`, `--takeover` and `--ignore` modes; `--ignore` records the issue/PR numbers and Linear identifiers orca currently owns, so its own workers' pushes and comments do not wake it. |
 | `hooks/orca-start-watcher.sh` | SessionStart hook. When the session is orca, it injects a directive telling orca to launch the watcher for the repo resolved from the git remote. No network calls; always exits 0. |
 | `scripts/orca-project.sh`     | Reads one field of the project data file, `.orca/project.json`, and prints it. With no file it answers the defaults (GitHub tracker, repo from the git remote); a broken file is an error, never a default. See [Project data](#project-data). |
-| `bin/orca`                    | The launcher, and how a session is started. Runs the preflight checks — tools on `PATH`, the bot's token file and the login it authenticates, the bot's write access on the repository, the installed files and hook wiring, no second orca on the repository — then exports `GH_TOKEN` and the bot's git identity and execs `claude --agent orca`. `orca --check` runs the checks alone; `orca init` writes the project data file and opens a PR with it. |
+| `bin/orca`                    | The launcher, and how a session is started. Runs the preflight checks — tools on `PATH`, the env files, the bot's token and the login it authenticates, the bot's write access on the repository, the installed files and hook wiring, no second orca on the repository — then exports `GH_TOKEN` and the bot's git identity and execs `claude --agent orca`. `orca --check` runs the checks alone; `orca init` writes the project data file and opens a PR with it. |
 | `test/run.sh`                 | Hermetic test suite for the scripts, the installer and the launcher (stubbed `gh` and `claude`, temp HOMEs and state dirs). |
 
 ## Requirements
@@ -111,10 +111,11 @@ Environment overrides:
 | `CLAUDE_HOME` | `~/.claude`            | claude-style destination                       |
 | `ORCA_BIN`    | `~/.local/bin`         | launcher destination (both styles), and agents-style watcher and project data reader destination |
 | `ORCA_TOKEN_FILE` | `~/.config/orca/token` | (launcher) the bot's token file; `~/.config` follows `XDG_CONFIG_HOME` |
-| `ORCA_ENV_FILE` | `~/.config/orca/orca.env` | (launcher) optional `KEY=value` file exported to orca, such as `LINEAR_API_KEY`; `~/.config` follows `XDG_CONFIG_HOME` |
+| `ORCA_ENV_FILE` | `~/.config/orca/orca.env` | (launcher) optional per-machine `KEY=value` file exported to orca, such as `LINEAR_API_KEY`; the project's `.orca/orca.env` wins over it; `~/.config` follows `XDG_CONFIG_HOME` |
+| `GH_TOKEN` | unset | (launcher) the bot's token; set in the environment or an env file, it replaces the token file |
 | `ORCA_GIT_NAME` | the bot's login      | (launcher) git author and committer name orca commits with |
 | `ORCA_GIT_EMAIL` | `<id>+<login>@users.noreply.github.com` | (launcher) git author and committer email orca commits with |
-| `LINEAR_API_KEY` | unset             | (watcher) a Linear personal API key; required when `.orca/project.json` names the `linear` tracker, unused otherwise; the launcher can load it from `orca.env` (see `ORCA_ENV_FILE`) |
+| `LINEAR_API_KEY` | unset             | (watcher) a Linear personal API key; required when `.orca/project.json` names the `linear` tracker, unused otherwise; the launcher can load it from `orca.env` (see [Bot identity](#bot-identity)) |
 | `GH_WATCH_CONFIRM_DELAY` | `5`         | (watcher) seconds between a poll that differs from the baseline and the fetch that has to differ from it too before the watcher exits. Anything that is not a positive integer is reported on stderr and replaced by the default |
 
 Re-runs are idempotent. Anything replaced is backed up to
@@ -150,18 +151,40 @@ neither used nor changed. Setup, once:
    `ORCA_TOKEN_FILE` points the launcher at another file; `~/.config`
    follows `XDG_CONFIG_HOME`.
 
-   Other per-machine secrets, such as `LINEAR_API_KEY` for a Linear
-   project, go in `~/.config/orca/orca.env` (`ORCA_ENV_FILE` overrides),
-   under the same mode rule. The file is optional, but a dangling symlink
-   or an unreadable file fails the check. Each line is `KEY=value`, taken
-   literally: no quotes, no expansion, and the file is never run as shell
-   code; one trailing carriage return is dropped. Blank lines and lines
-   starting with `#` are skipped; any other line without a valid variable
-   name fails the check with its line number. A variable already set in
-   the environment you start orca from wins over the file, and so do
-   `GH_TOKEN` and the git identity the launcher sets. For a key the file
-   repeats, the first line wins. The values go to claude's environment
+   Other secrets, such as `LINEAR_API_KEY` for a Linear project, go in
+   an env file. There are two, and both are optional:
+
+   - the project file, `.orca/orca.env` at the root of the checkout you
+     start orca from, beside `.orca/project.json`. Keep it out of git: add
+     `.orca/orca.env` to the project's `.gitignore`.
+   - the machine file, `~/.config/orca/orca.env` (`ORCA_ENV_FILE`
+     overrides).
+
+   Both follow the token file's mode rule. A missing file is skipped, but a
+   dangling symlink or an unreadable file fails the check. Each line is
+   `KEY=value`, taken literally: no quotes, no expansion, and the file is
+   never run as shell code; one trailing carriage return is dropped. Blank
+   lines and lines starting with `#` are skipped; any other line without a
+   valid variable name fails the check with its line number. For a key a
+   file repeats, the first line wins. The values go to claude's environment
    only, never into the launcher's shell, and are never printed.
+
+   An env file can also set `GH_TOKEN`, `ORCA_GIT_NAME` and
+   `ORCA_GIT_EMAIL`, for example to give one project its own bot. The
+   launcher takes each variable from the first of these that sets it:
+
+   1. the environment you start orca from;
+   2. the project file;
+   3. the machine file;
+   4. the defaults: the token file for `GH_TOKEN`, and the login and its
+      noreply address for the git identity.
+
+   A `GH_TOKEN` already exported in your shell therefore wins over the
+   bot's token; `orca --check` names the source it used and the login.
+   An empty `GH_TOKEN`, `ORCA_GIT_NAME` or `ORCA_GIT_EMAIL` counts as
+   unset. The token file is read only when no other source sets
+   `GH_TOKEN`; when none does, the check fails and names every place it
+   looked.
 
    ```sh
    (umask 077 && cat > ~/.config/orca/orca.env)   # LINEAR_API_KEY=lin_api_..., Enter, Ctrl-D
@@ -175,7 +198,7 @@ neither used nor changed. Setup, once:
 What the launcher does once the checks pass: it exports the token as
 `GH_TOKEN`, sets `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_NAME`
 and `GIT_COMMITTER_EMAIL` to the bot (`ORCA_GIT_NAME` / `ORCA_GIT_EMAIL`
-override; the defaults are the login and its
+override, from the environment or an env file; the defaults are the login and its
 `<id>+<login>@users.noreply.github.com` address, which GitHub links to the
 account), and execs `claude --agent orca`. `gh`, `git`, the watcher and every
 worker inherit them; nothing else on the machine changes account. The token
@@ -313,10 +336,12 @@ The launcher runs its preflight checks first and refuses to start if any
 fails, naming every failure in one run:
 
 1. `gh`, `git`, `jq`, `claude` and `printenv` on `PATH`;
-2. the token file exists, is not empty and is mode `0600` or `0400`, and
-   `gh api user` accepts it (`running as <login>`);
-3. the env file, if present, is mode `0600` or `0400` and every line is
+2. each env file, the project's `.orca/orca.env` and the machine's
+   `orca.env`, if present, is mode `0600` or `0400` and every line is
    blank, a comment or `KEY=value`;
+3. a `GH_TOKEN` comes from the environment or an env file, or else the
+   token file exists, is not empty and is mode `0600` or `0400`; and
+   `gh api user` accepts the token (`running as <login>`);
 4. the repository, detected from the checkout's `origin` remote
    (`--repo owner/repo` overrides), and the bot's permission on it — write,
    maintain or admin;
@@ -555,7 +580,8 @@ On your machine:
   and a re-run then changes them with no review step. `ORCA_MODE=copy` pins
   what you reviewed either way.
 - Both styles install the launcher to `~/.local/bin/orca`. It reads
-  `~/.config/orca/token`, `~/.config/orca/orca.env` and nothing else there.
+  `~/.config/orca/token`, `~/.config/orca/orca.env` and nothing else there,
+  plus `.orca/orca.env` in the checkout it starts from.
   On launch it creates `~/.config/orca/sessions/` if it is absent and writes
   one file in it, `<repo-slug>`, holding the pid of the running orca; it
   removes that file when that orca exits, and the directory stays.
@@ -571,7 +597,8 @@ whatever tool permissions your Claude Code session already grants.
 
 `install.sh` never invokes `gh` — it neither checks nor requests scopes. Orca
 does not use your `gh auth` session at all: the launcher exports the bot's own
-token from `~/.config/orca/token` as `GH_TOKEN`, and everything orca runs —
+token from `~/.config/orca/token` (or the `GH_TOKEN` an env file or the
+environment sets) as `GH_TOKEN`, and everything orca runs —
 `gh`, `git`, the watcher, the workers — acts as the bot, with the least
 privilege that token carries (see [Bot identity](#bot-identity)). Your own
 session is untouched, and revoking the bot's token stops orca without
