@@ -516,7 +516,7 @@ On your machine:
 - Creates git worktrees and branches under `.claude/worktrees/`, and writes
   scratch state under `.claude/scratch/` (`agents/orca.md:274-279`).
 - Dispatches subagent workers that edit files and run the project's
-  `build | lint | typecheck | test` commands (`agents/orca.md:283-284`).
+  `build | lint | typecheck | test` commands (`agents/orca.md:286-287`).
 - **Claude-style install only:** `install.sh` symlinks (or copies) the agent,
   hook, and watcher into `~/.claude/` and adds a `SessionStart` hook to
   `~/.claude/settings.json` (`install.sh:78-114`). That is a global change, not
@@ -569,10 +569,10 @@ at prose, not at code that enforces it.
 | Resolve `<owner>/<repo>` from the cwd                            | `scripts/gh-watch.sh:123` — `gh repo view`, when no repo is given; `agents/orca.md:52` reads it with `orca-project.sh github.repo`, which makes no API call | read repo metadata       |
 | Read issue assignees and recent comments each cycle              | `agents/orca.md:166-167`                                           | read issues              |
 | Comment the plan on an issue; set priority and workflow labels   | `agents/orca.md:270-273`                                         | write issues             |
-| Push the worker branch                                           | `agents/orca.md:285`                                             | write repo contents      |
-| Open the PR, post review comments, reply to and resolve threads  | `agents/orca.md:285`, `agents/orca.md:295-299`                   | write pull requests      |
-| Request an external reviewer                                     | `agents/orca.md:291` — `gh api -X POST .../requested_reviewers`  | write pull requests      |
-| Turn on auto-merge for the PR, or turn it off                    | `agents/orca.md:303`, `agents/orca.md:314`                       | write contents and PRs   |
+| Push the worker branch                                           | `agents/orca.md:288`                                             | write repo contents      |
+| Open the PR, post review comments, reply to and resolve threads  | `agents/orca.md:288`, `agents/orca.md:298-302`                   | write pull requests      |
+| Request an external reviewer                                     | `agents/orca.md:294` — `gh api -X POST .../requested_reviewers`  | write pull requests      |
+| Turn on auto-merge for the PR, or turn it off                    | `agents/orca.md:306`, `agents/orca.md:317`                       | write contents and PRs   |
 
 Net, for the bot's fine-grained token: Metadata: read, Issues: read/write,
 Contents: read/write, Pull requests: read/write — plus Workflows: write if a
@@ -646,7 +646,7 @@ of open issues against the key's Linear rate limit.
 
 ### What gates a merge
 
-The worker lifecycle in `agents/orca.md:289-321` specifies:
+The worker lifecycle in `agents/orca.md:292-324` specifies:
 
 1. An internal review agent is spawned for every PR, checking issue completion,
    security, maintainability, and bugs. Its findings are posted as PR review
@@ -675,7 +675,7 @@ The worker lifecycle in `agents/orca.md:289-321` specifies:
    without asking (`agents/orca.md:270-273`).
 8. **`HITL` gate:** orca never turns on auto-merge for the PR of a task
    labelled `HITL`. The human merges it, and orca lists the PR in the digest
-   as waiting for a human (`agents/orca.md:320-321`).
+   as waiting for a human (`agents/orca.md:323-324`).
 
 **These gates are prompt instructions, not enforced code.** The executable
 files in this repo are the watcher, the SessionStart hook, the installer, and
@@ -689,8 +689,8 @@ as well as the model follows its playbook.
   GitHub's own enforcement applies to it as to any other client — but that has
   not been tested here. The playbook assumes a rule that needs a human
   approval and merges through auto-merge for that reason
-  (`agents/orca.md:300-321`). The playbook does say never to commit or merge local `main`
-  (`agents/orca.md:285-286`); work always goes through a branch and a PR.
+  (`agents/orca.md:303-324`). The playbook does say never to commit or merge local `main`
+  (`agents/orca.md:288-289`); work always goes through a branch and a PR.
 - **There is no dry-run or approval mode.** No flag, environment variable, or
   setting in this repo makes orca plan without acting, or ask before it
   comments, pushes, or merges. Once running, it acts on its own.
