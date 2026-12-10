@@ -2749,7 +2749,9 @@ chmod u+rwx "$IM10/.claude/agents"
 # collaborator-permission call from canned JSON (through real jq, as gh's
 # --jq would) and accepts ONE token, so "GH_TOKEN was set from the file" is
 # asserted, not assumed. The stub claude prints the argv and the identity it
-# was exec'd with, and can hold the session open. HOME, XDG_CONFIG_HOME and
+# was exec'd with (and the variables ORCA_STUB_SHOW names, and, as `raw`
+# lines, the exec-time environment entries ORCA_STUB_RAW names, which bash
+# would otherwise rewrite for RANDOM or UID), and can hold the session open. HOME, XDG_CONFIG_HOME and
 # CLAUDE_HOME are temp dirs; the install the checks look at is made by
 # install.sh itself, so the check sees exactly what a user's would.
 
@@ -2769,7 +2771,7 @@ trap 'reap_live_watchers; reap_live_orcas; chmod u+rwx "$GH_TMP/nowrite" 2>/dev/
 L_SYS="$L_TMP/sys"
 mkdir -p "$L_SYS"
 L_SHIM_OK=1
-for t in sh bash git jq ps grep tr stat cat readlink mkdir rm sleep mktemp cp; do
+for t in sh bash git jq ps grep tr stat cat readlink mkdir rm sleep mktemp cp printenv env; do
   p="$(command -v "$t")" && ln -s "$p" "$L_SYS/$t" || L_SHIM_OK=0
 done
 L_STUBS="$L_TMP/stubs"
@@ -2781,6 +2783,7 @@ cat >"$L_STUBS/gh" <<'STUB'
 # (the permission from ORCA_STUB_PERM, default admin), applying --jq with real
 # jq. ORCA_STUB_CALLS names a file each call's arguments are appended to.
 # ORCA_STUB_WARN is printed on stderr beside a successful `api user`.
+# ORCA_STUB_TOKEN2 is a second accepted token whose login is human (id 777).
 # `pr create --repo <o>/<r> ...` prints the URL of PR 1 on that repo.
 jq_expr=
 args=()
@@ -2795,16 +2798,21 @@ while [ $# -gt 0 ]; do
   shift
 done
 [ -n "${ORCA_STUB_CALLS:-}" ] && printf '%s\n' "${args[*]}" >>"$ORCA_STUB_CALLS"
-if [ "${GH_TOKEN-}" != "${ORCA_STUB_TOKEN-}" ]; then
+stub_login=orca-bot
+stub_id=424242
+if [ -n "${ORCA_STUB_TOKEN2-}" ] && [ "${GH_TOKEN-}" = "$ORCA_STUB_TOKEN2" ]; then
+  stub_login=human
+  stub_id=777
+elif [ "${GH_TOKEN-}" != "${ORCA_STUB_TOKEN-}" ]; then
   echo "gh: HTTP 401: Bad credentials (https://api.github.com/${args[1]-})" >&2
   exit 1
 fi
 case "${args[0]-} ${args[1]-}" in
   'api user')
-    body='{"login":"orca-bot","id":424242}'
+    body="{\"login\":\"$stub_login\",\"id\":$stub_id}"
     [ -n "${ORCA_STUB_WARN:-}" ] && printf '%s\n' "$ORCA_STUB_WARN" >&2
     ;;
-  api\ repos/*/collaborators/orca-bot/permission) body="{\"permission\":\"${ORCA_STUB_PERM:-admin}\"}" ;;
+  api\ repos/*/collaborators/"$stub_login"/permission) body="{\"permission\":\"${ORCA_STUB_PERM:-admin}\"}" ;;
   'pr create')
     pr_repo=
     for ((i = 2; i < ${#args[@]}; i++)); do
@@ -2830,6 +2838,16 @@ printf '\n'
 for v in GH_TOKEN GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL; do
   printf '%s=%s\n' "$v" "${!v-unset}"
 done
+for v in ${ORCA_STUB_SHOW-}; do
+  printf '%s=%s\n' "$v" "${!v-unset}"
+done
+if [ -n "${ORCA_STUB_RAW-}" ] && [ -r "/proc/$$/environ" ]; then
+  while IFS= read -r -d '' kv; do
+    for v in $ORCA_STUB_RAW; do
+      [[ "$kv" == "$v="* ]] && printf 'raw %s\n' "$kv"
+    done
+  done <"/proc/$$/environ"
+fi
 if [ -n "${ORCA_STUB_HOLD:-}" ]; then
   trap 'kill "$sp" 2>/dev/null; exit 0' TERM INT
   sleep "$ORCA_STUB_HOLD" &
@@ -2855,6 +2873,7 @@ printf 'ghp_stubtoken\n' >"$L_TOKEN"
 chmod 600 "$L_TOKEN"
 ORCA_STYLE=claude HOME="$L_HOME" ORCA_BIN="$L_OBIN" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
 L_RECORD="$L_HOME/.config/orca/sessions/octocat_hello-world"
+L_PROJ_ENV="$(git -C "$REPO_SSH" rev-parse --show-toplevel)/.orca/orca.env"
 
 # run_orca <cwd> <argv...> — the launcher under the shim PATH with the temp
 # HOME and identity. ORCA_ENV (an array of VAR=value) adds or overrides
@@ -2909,7 +2928,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   run_orca "$REPO_SSH" --check
   wassert 'launcher: --check with everything in place exits 0' test "$ORCA_RC" -eq 0
   orca_said 'launcher: --check names the login it runs as' 'ok: running as orca-bot'
-  orca_said 'launcher: --check reports the tools' 'ok: tools: gh, git, jq, claude on PATH'
+  orca_said 'launcher: --check reports the tools' 'ok: tools: gh, git, jq, claude, printenv on PATH'
   orca_said 'launcher: --check reports the token file and its mode' "ok: token: $L_TOKEN (mode 0600)"
   orca_said 'launcher: --check resolves the repo from an SSH origin and reports the permission' \
     'ok: repo: octocat/hello-world (orca-bot has admin access)'
@@ -2942,13 +2961,14 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   orca_said 'launcher: the other checks still run after a missing tool' 'ok: running as orca-bot'
   orca_said 'launcher: the failure count is reported' '1 check(s) failed'
 
-  # 2. identity: the token file must exist, be non-empty and be mode 0600 -
+  # 3. identity: the token file must exist, be non-empty and be mode 0600 -
   # a readable one is refused UNREAD (gh is never called with it) - and gh
   # must accept it
   ORCA_ENV=(ORCA_TOKEN_FILE="$L_TMP/absent-token")
   run_orca "$REPO_SSH" --check
   wassert 'launcher: a missing token file fails --check' test "$ORCA_RC" -eq 1
-  orca_said 'launcher: a missing token file is named' "fail: token: $L_TMP/absent-token is missing"
+  orca_said 'launcher: a missing token file is named with every place searched' \
+    "fail: token: no GH_TOKEN in the environment, $L_PROJ_ENV or $L_HOME/.config/orca/orca.env, and $L_TMP/absent-token is missing"
   orca_said 'launcher: a missing token file says how to create it' "chmod 600 $L_TMP/absent-token"
   orca_said 'launcher: the identity check is reported as not run without a token' 'fail: identity: not checked (no usable token)'
   orca_said 'launcher: the install check still runs without a token' 'ok: install: claude style'
@@ -3031,7 +3051,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   wassert 'launcher: a spaceless gh warning beside a successful api user refuses the launch' test "$ORCA_RC" -eq 1
   orca_not_said 'launcher: a spaceless gh warning beside a successful api user reaches no git identity' 'GIT_AUTHOR_EMAIL='
 
-  # 3. repo: the permission must be write or better; no origin is named
+  # 4. repo: the permission must be write or better; no origin is named
   ORCA_ENV=(ORCA_STUB_PERM=read)
   run_orca "$REPO_SSH" --check
   wassert 'launcher: permission read fails --check' test "$ORCA_RC" -eq 1
@@ -3061,7 +3081,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   orca_said 'launcher: --repo a/b/c is named as not owner/repo' "fail: repo: 'a/b/c' is not owner/repo"
   wassert 'launcher: --repo a/b/c never reaches the permission API' bash -c "! grep -q collaborators '$L_CALLS'"
 
-  # 4. install: a dangling link is named with its target (the case from the
+  # 5. install: a dangling link is named with its target (the case from the
   # machine where a temp checkout vanished under the links), a missing file
   # is named, and the hook must be wired by the installer's own rule
   L_CH_DANGLING="$L_TMP/ch-dangling"
@@ -3152,7 +3172,294 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   orca_not_said 'launcher: a refused launch execs nothing' 'stub claude'
   wassert 'launcher: a refused launch writes no session record' test ! -e "$L_RECORD"
 
-  # 5. instance: a running orca holds the record with its pid; a second
+  # 2. env: the env file is optional, held to the token's mode rule, parsed as
+  # literal KEY=value lines, and loses to a variable already set
+  run_orca "$REPO_SSH" --check
+  orca_said 'launcher: a missing env file is skipped with an ok line' \
+    "ok: env: $L_HOME/.config/orca/orca.env absent; skipped"
+  L_ENV="$L_HOME/.config/orca/orca.env"
+  printf '%s\n' '# Linear' '' '   ' '  # ORCA_T_MISSING=commented' 'LINEAR_API_KEY=lin_secret' \
+    'ORCA_T_EQ=a=b c' 'ORCA_T_SUB=$(mkdir '"$L_TMP"'/pwned)' >"$L_ENV"
+  chmod 600 "$L_ENV"
+  run_orca "$REPO_SSH" --check
+  wassert 'launcher: a 0600 env file with comments and blank lines passes --check' test "$ORCA_RC" -eq 0
+  orca_said 'launcher: a 0600 env file is reported with its mode' "ok: env: $L_ENV (mode 0600)"
+  orca_not_said 'launcher: --check never prints an env file value' 'lin_secret'
+  ORCA_ENV=(ORCA_STUB_SHOW='LINEAR_API_KEY ORCA_T_EQ ORCA_T_SUB ORCA_T_MISSING')
+  run_orca "$REPO_SSH"
+  orca_said 'launcher: an env file key is exported to claude' 'LINEAR_API_KEY=lin_secret'
+  orca_said 'launcher: an env file value splits on the first = and keeps its spaces' 'ORCA_T_EQ=a=b c'
+  orca_said 'launcher: an env file value is stored literally' 'ORCA_T_SUB=$(mkdir '"$L_TMP"'/pwned)'
+  wassert 'launcher: an env file value is never run as shell' test ! -e "$L_TMP/pwned"
+  orca_said 'launcher: with no GH_TOKEN in a file the token file is used' 'GH_TOKEN=ghp_stubtoken'
+  orca_said 'launcher: a commented-out key is not exported' 'ORCA_T_MISSING=unset'
+  wait_record_gone
+  ORCA_ENV=(LINEAR_API_KEY=lin_fromenv ORCA_STUB_SHOW=LINEAR_API_KEY)
+  run_orca "$REPO_SSH"
+  orca_said 'launcher: a variable already in the environment wins over the env file' 'LINEAR_API_KEY=lin_fromenv'
+  wait_record_gone
+  rm -f "$L_ENV"
+  L_ENV644="$L_TMP/env-644"
+  printf 'LINEAR_API_KEY=lin_secret\n' >"$L_ENV644"
+  chmod 644 "$L_ENV644"
+  ORCA_ENV=(ORCA_ENV_FILE="$L_ENV644")
+  run_orca "$REPO_SSH"
+  wassert 'launcher: a 0644 env file refuses the launch' test "$ORCA_RC" -eq 1
+  orca_said 'launcher: a 0644 env file is refused with its mode and the chmod hint' \
+    "fail: env: $L_ENV644 is mode 644, not 0600 or 0400 (group or other can read it); run: chmod 600 $L_ENV644"
+  orca_not_said 'launcher: a 0644 env file launches nothing' 'stub claude'
+  L_ENVBAD="$L_TMP/env-bad"
+  printf '%s\n' 'GOOD=1' '1BAD=lin_secret' 'export X=lin_secret' 'lin_secret' >"$L_ENVBAD"
+  chmod 600 "$L_ENVBAD"
+  ORCA_ENV=(ORCA_ENV_FILE="$L_ENVBAD")
+  run_orca "$REPO_SSH"
+  wassert 'launcher: an invalid env file line refuses the launch' test "$ORCA_RC" -eq 1
+  orca_said 'launcher: invalid env file lines are named by number' \
+    "fail: env: $L_ENVBAD line(s) 2 3 4 not KEY=value with a valid variable name"
+  orca_not_said 'launcher: an invalid env file line never prints its value' 'lin_secret'
+  # CRLF endings lose their CR, a last line with no newline still counts, and
+  # 0400 is as private as 0600
+  L_ENVCR="$L_TMP/env-crlf"
+  printf 'ORCA_T_CR=crlf\r\nORCA_T_LAST=last' >"$L_ENVCR"
+  chmod 400 "$L_ENVCR"
+  ORCA_ENV=(ORCA_ENV_FILE="$L_ENVCR")
+  run_orca "$REPO_SSH" --check
+  orca_said 'launcher: a 0400 env file passes with its own mode' "ok: env: $L_ENVCR (mode 0400)"
+  ORCA_ENV=(ORCA_ENV_FILE="$L_ENVCR" ORCA_STUB_SHOW='ORCA_T_CR ORCA_T_LAST')
+  run_orca "$REPO_SSH"
+  orca_said 'launcher: a CRLF env file line is exported without the CR' 'ORCA_T_CR=crlf'$'\n'
+  orca_said 'launcher: an env file last line with no newline is exported' 'ORCA_T_LAST=last'
+  wait_record_gone
+  # a dangling symlink and an unreadable path both fail; neither is "absent"
+  L_ENVDANGLE="$L_TMP/env-dangling"
+  ln -s "$L_TMP/env-gone" "$L_ENVDANGLE"
+  ORCA_ENV=(ORCA_ENV_FILE="$L_ENVDANGLE")
+  run_orca "$REPO_SSH" --check
+  wassert 'launcher: a dangling env file symlink fails --check' test "$ORCA_RC" -eq 1
+  orca_said 'launcher: a dangling env file symlink is named with its target' \
+    "fail: env: $L_ENVDANGLE is a dangling symlink to $L_TMP/env-gone"
+  L_ENVDIR="$L_TMP/env-dir"
+  mkdir "$L_ENVDIR"
+  chmod 700 "$L_ENVDIR"
+  ORCA_ENV=(ORCA_ENV_FILE="$L_ENVDIR")
+  run_orca "$REPO_SSH" --check
+  wassert 'launcher: an env file path that cannot be read fails --check' test "$ORCA_RC" -eq 1
+  orca_said 'launcher: an env file path that cannot be read is named' "fail: env: $L_ENVDIR is not a readable file"
+  # keys named like the launcher's own shell variables are still exported,
+  # and a repeated key keeps its first line
+  L_ENVNAMES="$L_TMP/env-names"
+  printf '%s\n' mode=m_file repo=r_file token=t_file line=l_file key=k_file k=k2_file keep=kp_file \
+    ORCA_T_DUP=first ORCA_T_DUP=second >"$L_ENVNAMES"
+  chmod 600 "$L_ENVNAMES"
+  ORCA_ENV=(ORCA_ENV_FILE="$L_ENVNAMES" ORCA_STUB_SHOW='mode repo token line key k keep ORCA_T_DUP')
+  run_orca "$REPO_SSH"
+  orca_said 'launcher: an env file key named mode is exported' 'mode=m_file'
+  orca_said 'launcher: an env file key named repo is exported' 'repo=r_file'
+  orca_said 'launcher: an env file key named token is exported' 'token=t_file'
+  orca_said 'launcher: an env file key named line is exported' 'line=l_file'
+  orca_said 'launcher: an env file key named key is exported' 'key=k_file'
+  orca_said 'launcher: an env file key named k is exported' 'k=k2_file'
+  orca_said 'launcher: an env file key named keep is exported' 'keep=kp_file'
+  orca_said 'launcher: a repeated env file key keeps its first line' 'ORCA_T_DUP=first'
+  wait_record_gone
+  # names the shell treats as special are refused by line number, never
+  # exported and never run: bash evaluates RANDOM and OPTIND as arithmetic,
+  # EXECIGNORE and PATH change the search for claude, and UID is read-only
+  L_ENVRES="$L_TMP/env-reserved"
+  printf '%s\n' 'RANDOM=n[$(mkdir '"$L_TMP"'/pwned-random)]' 'OPTIND=n[$(mkdir '"$L_TMP"'/pwned-optind)]' \
+    'EXECIGNORE=*/claude' 'UID=1' 'PATH=/lin_secret' 'IFS=x' 'BASH_ENV=/lin_secret' 'GOOD=1' >"$L_ENVRES"
+  chmod 600 "$L_ENVRES"
+  ORCA_ENV=(ORCA_ENV_FILE="$L_ENVRES")
+  run_orca "$REPO_SSH"
+  wassert 'launcher: a reserved shell name refuses the launch' test "$ORCA_RC" -eq 1
+  orca_said 'launcher: reserved shell names are named by line number' \
+    "fail: env: $L_ENVRES line(s) 1 2 3 4 5 6 7 set a name the shell reserves; use another name"
+  orca_not_said 'launcher: a reserved shell name line never prints its value' 'lin_secret'
+  orca_not_said 'launcher: a reserved shell name launches nothing' 'stub claude'
+  wassert 'launcher: a RANDOM or OPTIND value is never run' \
+    bash -c "test ! -e '$L_TMP/pwned-random' && test ! -e '$L_TMP/pwned-optind'"
+  # claude arguments with = in them come through intact behind the exports
+  L_ENVRK="$L_TMP/env-foo"
+  printf '%s\n' FOO=hello >"$L_ENVRK"
+  chmod 600 "$L_ENVRK"
+  ORCA_ENV=(ORCA_ENV_FILE="$L_ENVRK" ORCA_STUB_SHOW=FOO)
+  run_orca "$REPO_SSH" --foo=bar x=y
+  wassert 'launcher: FOO=hello launches' test "$ORCA_RC" -eq 0
+  orca_said 'launcher: FOO=hello reaches claude' 'FOO=hello'
+  orca_said 'launcher: claude arguments containing = reach claude unchanged' \
+    'stub claude argv: [--agent] [orca] [--foo=bar] [x=y]'$'\n'
+  wait_record_gone
+  # file values never go on a command line: an env on PATH that logs its
+  # arguments is never handed one
+  L_ENVSPY="$L_TMP/envspy"
+  mkdir -p "$L_ENVSPY"
+  printf '#!%s\nprintf "%%s\\n" "$*" >>"%s"\nexec %s "$@"\n' "$BASH_BIN" "$L_TMP/envspy.log" "$(command -v env)" >"$L_ENVSPY/env"
+  chmod +x "$L_ENVSPY/env"
+  : >"$L_TMP/envspy.log"
+  printf '%s\n' LINEAR_API_KEY=lin_argv >"$L_ENVRK"
+  ORCA_ENV=(ORCA_ENV_FILE="$L_ENVRK" PATH="$L_ENVSPY:$L_PATH" ORCA_STUB_SHOW=LINEAR_API_KEY)
+  run_orca "$REPO_SSH"
+  orca_said 'launcher: a file value reaches claude through the environment' 'LINEAR_API_KEY=lin_argv'
+  wassert 'launcher: a file value is never on a command line' bash -c "! grep -q lin_argv '$L_TMP/envspy.log'"
+  wait_record_gone
+
+  # precedence: the environment, then the project file .orca/orca.env, then
+  # the machine file, then the token file and the default identity
+  run_orca "$REPO_SSH" --check
+  orca_said 'launcher: a missing project env file is skipped with an ok line' "ok: env: $L_PROJ_ENV absent; skipped"
+  orca_said 'launcher: with neither env file the token file is used' "ok: token: $L_TOKEN (mode 0600)"
+  L_NOGIT="$L_TMP/nogit"
+  mkdir -p "$L_NOGIT"
+  run_orca "$L_NOGIT" --check
+  orca_said 'launcher: outside a git checkout no project env file is read' 'ok: env: no git checkout here; no project env file'
+  mkdir -p "${L_PROJ_ENV%/*}"
+  L_ENV="$L_HOME/.config/orca/orca.env"
+  printf '%s\n' LINEAR_API_KEY=lin_machine ORCA_T_MONLY=m_file >"$L_ENV"
+  chmod 600 "$L_ENV"
+  printf '%s\n' LINEAR_API_KEY=lin_project >"$L_PROJ_ENV"
+  chmod 600 "$L_PROJ_ENV"
+  run_orca "$REPO_SSH" --check
+  wassert 'launcher: a 0600 project env file passes --check' test "$ORCA_RC" -eq 0
+  orca_said 'launcher: a 0600 project env file is reported with its mode' "ok: env: $L_PROJ_ENV (mode 0600)"
+  ORCA_ENV=(ORCA_STUB_SHOW='LINEAR_API_KEY ORCA_T_MONLY')
+  run_orca "$REPO_SSH"
+  orca_said 'launcher: the project env file wins over the machine env file' 'LINEAR_API_KEY=lin_project'
+  orca_said 'launcher: a machine env file key the project file lacks is still exported' 'ORCA_T_MONLY=m_file'
+  wait_record_gone
+  ORCA_ENV=(LINEAR_API_KEY=lin_shell ORCA_STUB_SHOW=LINEAR_API_KEY)
+  run_orca "$REPO_SSH"
+  orca_said 'launcher: the environment wins over both env files' 'LINEAR_API_KEY=lin_shell'
+  wait_record_gone
+  # a GH_TOKEN from the environment whose login is not the bot's gets a
+  # warn: line; --identity bot ignores the environment's identity values
+  ORCA_ENV=(GH_TOKEN=ghp_human ORCA_STUB_TOKEN2=ghp_human)
+  run_orca "$REPO_SSH" --check
+  wassert 'launcher: a non-bot GH_TOKEN in the environment still passes --check' test "$ORCA_RC" -eq 0
+  orca_said 'launcher: a non-bot GH_TOKEN in the environment is warned about' \
+    'warn: GH_TOKEN from the environment runs as human, not the bot orca-bot; run orca --identity bot'
+  orca_not_said 'launcher: the warning never prints a token' 'ghp_human'
+  ORCA_ENV=(GH_TOKEN=ghp_stubtoken)
+  run_orca "$REPO_SSH" --check
+  orca_said 'launcher: the bot GH_TOKEN in the environment is used' 'ok: token: GH_TOKEN from the environment'
+  orca_not_said 'launcher: the bot GH_TOKEN in the environment is not warned about' 'warn:'
+  ORCA_ENV=(GH_TOKEN=ghp_human ORCA_STUB_TOKEN2=ghp_human ORCA_TOKEN_FILE="$L_TMP/absent-token")
+  run_orca "$REPO_SSH" --check
+  orca_said 'launcher: a shell GH_TOKEN with no bot token to compare is warned about' \
+    'warn: GH_TOKEN from the environment runs as human, and no bot token was found to compare it with'
+  ORCA_ENV=(GH_TOKEN=ghp_human ORCA_STUB_TOKEN2=ghp_human ORCA_GIT_NAME='Shell Name' ORCA_GIT_EMAIL=shell@example.invalid
+    ORCA_STUB_SHOW='ORCA_GIT_NAME')
+  run_orca "$REPO_SSH" --identity bot
+  wassert 'launcher: --identity bot launches' test "$ORCA_RC" -eq 0
+  orca_said 'launcher: --identity bot skips the shell GH_TOKEN' 'GH_TOKEN=ghp_stubtoken'
+  orca_said 'launcher: --identity bot runs as the bot' 'ok: running as orca-bot'
+  orca_said 'launcher: --identity bot skips the shell ORCA_GIT_NAME' 'GIT_AUTHOR_NAME=orca-bot'
+  orca_said 'launcher: --identity bot skips the shell ORCA_GIT_EMAIL' 'GIT_COMMITTER_EMAIL=424242+orca-bot@users.noreply.github.com'
+  orca_said 'launcher: --identity bot does not pass the shell ORCA_GIT_NAME on' 'ORCA_GIT_NAME=unset'
+  orca_not_said 'launcher: --identity bot prints no warning' 'warn:'
+  wait_record_gone
+  ORCA_ENV=(GH_TOKEN=ghp_human ORCA_STUB_TOKEN2=ghp_human)
+  run_orca "$REPO_SSH" --check --identity=bot
+  orca_said 'launcher: --identity=bot skips the shell GH_TOKEN' "ok: token: $L_TOKEN (mode 0600)"
+  run_orca "$REPO_SSH" --check --identity human
+  wassert 'launcher: --identity with another value exits 2' test "$ORCA_RC" -eq 2
+  orca_said 'launcher: --identity with another value is refused' 'orca: --identity takes bot (got: human)'
+  orca_not_said 'launcher: --identity with another value runs no check' 'ok: tools'
+  run_orca "$REPO_SSH" --identity
+  wassert 'launcher: --identity with no value exits 2' test "$ORCA_RC" -eq 2
+  orca_said 'launcher: --identity with no value is refused' 'orca: --identity needs a value'
+
+  # a GH_TOKEN in an env file replaces the token file, which is then not
+  # needed; the stub accepts only the token it is told to expect
+  printf '%s\n' GH_TOKEN=ghp_machine >"$L_ENV"
+  ORCA_ENV=(ORCA_TOKEN_FILE="$L_TMP/absent-token" ORCA_STUB_TOKEN=ghp_machine)
+  run_orca "$REPO_SSH" --check
+  wassert 'launcher: a machine env file GH_TOKEN passes --check without a token file' test "$ORCA_RC" -eq 0
+  orca_said 'launcher: a machine env file GH_TOKEN is named as the token source' "ok: token: GH_TOKEN from $L_ENV"
+  orca_said 'launcher: a machine env file GH_TOKEN reaches GitHub' 'ok: running as orca-bot'
+  orca_not_said 'launcher: --check never prints an env file GH_TOKEN' 'ghp_machine'
+  ORCA_ENV=(ORCA_STUB_TOKEN=ghp_machine)
+  run_orca "$REPO_SSH"
+  orca_said 'launcher: a machine env file GH_TOKEN replaces the token file' 'GH_TOKEN=ghp_machine'
+  wait_record_gone
+  printf '%s\n' GH_TOKEN=ghp_project >"$L_PROJ_ENV"
+  ORCA_ENV=(ORCA_STUB_TOKEN=ghp_project)
+  run_orca "$REPO_SSH"
+  orca_said 'launcher: a project env file GH_TOKEN is named as the token source' "ok: token: GH_TOKEN from $L_PROJ_ENV"
+  orca_said 'launcher: a project env file GH_TOKEN wins over the machine env file' 'GH_TOKEN=ghp_project'
+  wait_record_gone
+  ORCA_ENV=(GH_TOKEN=ghp_shell ORCA_STUB_TOKEN=ghp_shell)
+  run_orca "$REPO_SSH"
+  orca_said 'launcher: a GH_TOKEN in the environment is named as the token source' 'ok: token: GH_TOKEN from the environment'
+  orca_said 'launcher: a GH_TOKEN in the environment wins over both env files' 'GH_TOKEN=ghp_shell'
+  wait_record_gone
+  # an empty GH_TOKEN line counts as unset
+  printf '%s\n' GH_TOKEN= >"$L_PROJ_ENV"
+  printf '%s\n' GH_TOKEN= >"$L_ENV"
+  run_orca "$REPO_SSH"
+  orca_said 'launcher: an empty env file GH_TOKEN falls back to the token file' 'GH_TOKEN=ghp_stubtoken'
+  wait_record_gone
+  # an empty project value does not hide a real machine value
+  printf '%s\n' GH_TOKEN= ORCA_GIT_NAME= ORCA_GIT_EMAIL= LINEAR_API_KEY= >"$L_PROJ_ENV"
+  printf '%s\n' GH_TOKEN=ghp_machine 'ORCA_GIT_NAME=Machine Bot' ORCA_GIT_EMAIL=machine@example.invalid \
+    LINEAR_API_KEY=lin_machine >"$L_ENV"
+  ORCA_ENV=(ORCA_TOKEN_FILE="$L_TMP/absent-token" ORCA_STUB_TOKEN=ghp_machine ORCA_STUB_SHOW=LINEAR_API_KEY)
+  run_orca "$REPO_SSH"
+  wassert 'launcher: an empty project GH_TOKEN over a machine GH_TOKEN launches' test "$ORCA_RC" -eq 0
+  orca_said 'launcher: an empty project GH_TOKEN leaves the machine GH_TOKEN' 'GH_TOKEN=ghp_machine'
+  orca_said 'launcher: an empty project ORCA_GIT_NAME leaves the machine name' 'GIT_AUTHOR_NAME=Machine Bot'
+  orca_said 'launcher: an empty project ORCA_GIT_EMAIL leaves the machine email' 'GIT_COMMITTER_EMAIL=machine@example.invalid'
+  orca_said 'launcher: an empty project value leaves any machine value' 'LINEAR_API_KEY=lin_machine'
+  wait_record_gone
+  # the git identity: ORCA_GIT_NAME / ORCA_GIT_EMAIL in a file replace the
+  # default, the project file first, and the environment wins over both
+  printf '%s\n' 'ORCA_GIT_NAME=Machine Bot' ORCA_GIT_EMAIL=machine@example.invalid >"$L_ENV"
+  printf '%s\n' 'ORCA_GIT_NAME=Project Bot' >"$L_PROJ_ENV"
+  run_orca "$REPO_SSH"
+  orca_said 'launcher: a project env file ORCA_GIT_NAME replaces the default author name' 'GIT_AUTHOR_NAME=Project Bot'
+  orca_said 'launcher: a project env file ORCA_GIT_NAME sets the committer name' 'GIT_COMMITTER_NAME=Project Bot'
+  orca_said 'launcher: a machine env file ORCA_GIT_EMAIL replaces the default email' 'GIT_AUTHOR_EMAIL=machine@example.invalid'
+  orca_said 'launcher: a machine env file ORCA_GIT_EMAIL sets the committer email' 'GIT_COMMITTER_EMAIL=machine@example.invalid'
+  wait_record_gone
+  ORCA_ENV=(ORCA_GIT_NAME='Shell Bot')
+  run_orca "$REPO_SSH"
+  orca_said 'launcher: ORCA_GIT_NAME in the environment wins over the env files' 'GIT_AUTHOR_NAME=Shell Bot'
+  wait_record_gone
+  rm -f "$L_ENV"
+  # no GH_TOKEN anywhere: the failure names every place searched
+  ORCA_ENV=(ORCA_TOKEN_FILE="$L_TMP/absent-token")
+  run_orca "$L_NOGIT" --check
+  orca_said 'launcher: no token anywhere outside a checkout names the places searched' \
+    "fail: token: no GH_TOKEN in the environment or $L_HOME/.config/orca/orca.env, and $L_TMP/absent-token is missing"
+  # a project env file group or other can read is refused unread, like the
+  # machine file: its GH_TOKEN is not used and nothing launches
+  printf '%s\n' GH_TOKEN=ghp_project LINEAR_API_KEY=lin_secret >"$L_PROJ_ENV"
+  chmod 644 "$L_PROJ_ENV"
+  run_orca "$REPO_SSH"
+  wassert 'launcher: a 0644 project env file refuses the launch' test "$ORCA_RC" -eq 1
+  orca_said 'launcher: a 0644 project env file is refused with its mode and the chmod hint' \
+    "fail: env: $L_PROJ_ENV is mode 644, not 0600 or 0400 (group or other can read it); run: chmod 600 $L_PROJ_ENV"
+  orca_said 'launcher: a 0644 project env file GH_TOKEN is not used' "ok: token: $L_TOKEN (mode 0600)"
+  orca_not_said 'launcher: a 0644 project env file launches nothing' 'stub claude'
+  orca_not_said 'launcher: a 0644 project env file value is never printed' 'lin_secret'
+  rm -f "$L_PROJ_ENV"
+  # a project env file git tracks is refused unread, whatever its mode
+  L_TRACKED="$L_TMP/tracked"
+  git init -q "$L_TRACKED"
+  git -C "$L_TRACKED" remote add origin 'git@github.com:octocat/hello-world.git'
+  mkdir -p "$L_TRACKED/.orca"
+  printf '%s\n' GH_TOKEN=ghp_tracked LINEAR_API_KEY=lin_secret >"$L_TRACKED/.orca/orca.env"
+  chmod 600 "$L_TRACKED/.orca/orca.env"
+  git -C "$L_TRACKED" add .orca/orca.env
+  git -C "$L_TRACKED" -c user.name=t -c user.email=t@example.invalid commit -q -m env
+  L_TRACKED_ENV="$(git -C "$L_TRACKED" rev-parse --show-toplevel)/.orca/orca.env"
+  run_orca "$L_TRACKED" --check
+  wassert 'launcher: a tracked project env file fails --check' test "$ORCA_RC" -eq 1
+  orca_said 'launcher: a tracked project env file is named with how to untrack it' \
+    "fail: env: $L_TRACKED_ENV is tracked by git, so the launcher will not read it; untrack it with: git rm --cached .orca/orca.env"
+  orca_said 'launcher: a tracked project env file GH_TOKEN is not used' "ok: token: $L_TOKEN (mode 0600)"
+  orca_not_said 'launcher: a tracked project env file value is never printed' 'lin_secret'
+
+  # 6. instance: a running orca holds the record with its pid; a second
   # launch for the same repo is refused naming it, another repo is not, and
   # the record goes when the first exits. exec keeps the pid: the
   # backgrounded subshell IS the launcher IS the stub claude.
@@ -3240,7 +3547,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   # usage
   run_orca "$REPO_SSH" --help
   wassert 'launcher: --help exits 0' test "$ORCA_RC" -eq 0
-  orca_said 'launcher: --help prints the usage' 'usage: orca [--check] [--repo owner/repo] [claude args...]'
+  orca_said 'launcher: --help prints the usage' 'usage: orca [--check] [--repo owner/repo] [--identity bot] [claude args...]'
   orca_not_said 'launcher: --help runs no check' 'ok:'
   run_orca "$REPO_SSH" --repo
   wassert 'launcher: --repo without a value exits 2' test "$ORCA_RC" -eq 2

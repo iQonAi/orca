@@ -3,40 +3,73 @@
 # orca - launcher. Runs the preflight checks, exports the bot's GitHub
 # identity and execs `claude --agent orca`.
 #
-# Usage: orca [--check] [--repo owner/repo] [claude args...]
+# Usage: orca [--check] [--repo owner/repo] [--identity bot] [claude args...]
 #        orca init
 #   --check            run the checks, print the results, exit 0/1; launch
 #                      nothing, write nothing
 #   --repo owner/repo  check this repository instead of the one detected from
 #                      the origin remote of the current directory
+#   --identity bot     ignore GH_TOKEN, ORCA_GIT_NAME and ORCA_GIT_EMAIL from
+#                      the environment for this run; any other value is a
+#                      usage error
 #   --help             usage
 #   init               write .orca/project.json for this checkout and open a
 #                      PR with it; see orca_init below
 #   Anything else is passed through to claude.
 #
-# Orca acts as a GitHub account of its own. Its token lives in
-# ${XDG_CONFIG_HOME:-~/.config}/orca/token (ORCA_TOKEN_FILE overrides), is
-# read only here and is never printed; nothing else on the machine changes
-# account. Every check runs before the launch is decided, so one run names
-# every failure. On success GH_TOKEN and the git author/committer identity
-# (ORCA_GIT_NAME / ORCA_GIT_EMAIL, else the login and its
-# <id>+<login>@users.noreply.github.com address) are exported and claude
-# replaces this process: gh, git, the watcher and every worker inherit them.
+# Orca acts as a GitHub account of its own. On success GH_TOKEN and the git
+# author/committer identity are exported and claude replaces this process:
+# gh, git, the watcher and every worker inherit them. Every check runs before
+# the launch is decided, so one run names every failure; nothing else on the
+# machine changes account.
+#
+# Two optional env files hold variables such as LINEAR_API_KEY, GH_TOKEN and
+# ORCA_GIT_NAME / ORCA_GIT_EMAIL:
+#   project  <repo root>/.orca/orca.env, beside .orca/project.json, in the
+#            checkout of the current directory; refused when git tracks it
+#   machine  ${XDG_CONFIG_HOME:-~/.config}/orca/orca.env (ORCA_ENV_FILE
+#            overrides)
+# Both are held to the token file's mode rule. A missing file is skipped; a
+# dangling symlink or an unreadable file fails. Each line is KEY=value, taken
+# literally: no quotes, no expansion, never run as shell; one trailing CR is
+# dropped. Blank lines and lines starting with # are skipped. A name the
+# shell treats as special (PATH, IFS, RANDOM, BASH*, ...) fails the check.
+#
+# Precedence, highest first: a variable already set in the environment that
+# started the launcher, the project file, the machine file, then the
+# defaults. For a key a file repeats, the first line wins, and an empty value
+# counts as unset, so the next source applies. The defaults are the token
+# in ${XDG_CONFIG_HOME:-~/.config}/orca/token (ORCA_TOKEN_FILE overrides),
+# read only when no other source sets GH_TOKEN, and the identity derived from
+# the login: the login and its <id>+<login>@users.noreply.github.com address.
+# GIT_AUTHOR_* and GIT_COMMITTER_* always come from that resolved identity.
+# When GH_TOKEN comes from the environment, the launcher also asks gh for
+# the login of the bot token (the env files, then the token file) and prints
+# a warn: line when the two logins differ or no bot token is found.
+# --identity bot skips GH_TOKEN, ORCA_GIT_NAME and ORCA_GIT_EMAIL from the
+# environment for that run.
+# The values are exported just before claude replaces this process, never
+# put on a command line, and never printed; the launcher's own settings (ORCA_TOKEN_FILE, ORCA_STYLE,
+# ...) are read from the environment only.
 #
 # Checks, in order (each prints `ok:` or `fail:` with the reason):
-#   1. tools     gh, git, jq and claude on PATH
-#   2. identity  the token file exists, is not empty and is mode 0600 or 0400
-#                (a file group or world can read is refused, unread); gh api
-#                user succeeds with it - `running as <login>`
-#   3. repo      owner/repo from the checkout's origin remote (or --repo); the
+#   1. tools     gh, git, jq, claude and printenv on PATH
+#   2. env       each env file, if present, is mode 0600 or 0400 and every
+#                line is blank, a comment or KEY=value with a valid name;
+#                git does not track the project file
+#   3. identity  GH_TOKEN from the environment or an env file, else the
+#                token file, which must exist, not be empty and be mode 0600
+#                or 0400 (a file group or world can read is refused, unread);
+#                gh api user succeeds with it - `running as <login>`
+#   4. repo      owner/repo from the checkout's origin remote (or --repo); the
 #                bot's permission on it is write, maintain or admin
-#   4. install   the playbook, the SessionStart hook, the watcher and the
+#   5. install   the playbook, the SessionStart hook, the watcher and the
 #                project data reader resolve to real files - a dangling
 #                symlink is named - and, claude style, the hook is wired in
 #                settings.json by the installer's own identity rule (an
 #                entry whose command is the hook path, in the ~ or the
 #                absolute spelling)
-#   5. instance  no live orca holds this repository's session record
+#   6. instance  no live orca holds this repository's session record
 #
 # Session record: <config>/orca/sessions/<repo-slug> holds the pid of the
 # orca running for that repository. `exec` replaces this shell, so no EXIT
@@ -49,6 +82,7 @@ set -u
 
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/orca"
 TOKEN_FILE="${ORCA_TOKEN_FILE:-$CONFIG_DIR/token}"
+ENV_FILE="${ORCA_ENV_FILE:-$CONFIG_DIR/orca.env}"
 SESSIONS_DIR="$CONFIG_DIR/sessions"
 CH="${CLAUDE_HOME:-$HOME/.claude}"
 # as in install.sh: `/x/` names the same home as `/x`
@@ -59,7 +93,7 @@ PROJECT_FILE=.orca/project.json
 
 usage() {
   cat <<EOF
-usage: orca [--check] [--repo owner/repo] [claude args...]
+usage: orca [--check] [--repo owner/repo] [--identity bot] [claude args...]
        orca init
 
 Runs the preflight checks, exports the bot's GitHub identity and execs
@@ -69,6 +103,9 @@ claude --agent orca. Every check runs before the launch is decided.
                      launch nothing, write nothing
   --repo owner/repo  check this repository instead of the one detected from
                      the origin remote of the current directory
+  --identity bot     ignore GH_TOKEN, ORCA_GIT_NAME and ORCA_GIT_EMAIL from
+                     the environment: take them from the project env file,
+                     the machine env file, then the token file and defaults
   --help             this text
 
 Anything else is passed through to claude.
@@ -82,12 +119,25 @@ never commits to the checked-out branch, and it refuses to run when the file
 or the branch already exists.
 
 Files
+  <repo root>/.orca/orca.env
+      optional project KEY=value lines exported to claude, mode 0600 or
+      0400; refused when git tracks it
+  $ENV_FILE
+      optional machine KEY=value lines, the same rules (ORCA_ENV_FILE
+      overrides)
   $TOKEN_FILE
-      the bot's token, mode 0600 or 0400 (ORCA_TOKEN_FILE overrides)
+      the bot's token, mode 0600 or 0400, used when no GH_TOKEN is set in
+      the environment or an env file (ORCA_TOKEN_FILE overrides)
   $SESSIONS_DIR/<repo-slug>
       pid of the orca running for that repository
 
+Precedence, highest first: the environment, the project env file, the
+machine env file, then the token file and the default identity. When
+GH_TOKEN comes from the environment and its login is not the bot's, a warn:
+line names the login; --identity bot then uses the bot's token.
+
 Environment
+  GH_TOKEN                       the bot's token; replaces the token file
   ORCA_GIT_NAME, ORCA_GIT_EMAIL  git identity; default: the login, and
                                  <id>+<login>@users.noreply.github.com
   ORCA_STYLE                     claude or agents; skips install detection
@@ -256,6 +306,7 @@ fi
 
 CHECK=0
 REPO=
+IDENTITY=
 while [ $# -gt 0 ]; do
   case "$1" in
     --check) CHECK=1 ;;
@@ -268,6 +319,15 @@ while [ $# -gt 0 ]; do
       REPO=$1
       ;;
     --repo=*) REPO=${1#--repo=} ;;
+    --identity)
+      if [ $# -lt 2 ]; then
+        echo "orca: --identity needs a value; the only one is bot" >&2
+        exit 2
+      fi
+      shift
+      IDENTITY=$1
+      ;;
+    --identity=*) IDENTITY=${1#--identity=} ;;
     -h | --help)
       usage
       exit 0
@@ -281,6 +341,14 @@ while [ $# -gt 0 ]; do
   shift
 done
 
+case "$IDENTITY" in
+  '' | bot) ;;
+  *)
+    echo "orca: --identity takes bot (got: $IDENTITY)" >&2
+    exit 2
+    ;;
+esac
+
 FAILS=0
 ok() { echo "ok: $*"; }
 fail() {
@@ -293,27 +361,133 @@ first_line() { printf '%s\n' "${1%%"$NL"*}"; }
 
 # --- 1. tools ----------------------------------------------------------------
 tools_ok=1
-for t in gh git jq claude; do
+for t in gh git jq claude printenv; do
   if ! command -v "$t" >/dev/null 2>&1; then
     fail "tools: $t not on PATH"
     tools_ok=0
   fi
 done
 if [ "$tools_ok" = 1 ]; then
-  ok "tools: gh, git, jq, claude on PATH"
+  ok "tools: gh, git, jq, claude, printenv on PATH"
 fi
 
-# --- 2. identity -------------------------------------------------------------
-# Permission bits in octal: GNU stat first, BSD stat second. -L: a token file
-# that is a symlink is judged by the file it points at.
+# --- 2. env ------------------------------------------------------------------
+# Permission bits in octal: GNU stat first, BSD stat second. -L: a token or
+# env file that is a symlink is judged by the file it points at.
 file_mode() {
   stat -L -c '%a' "$1" 2>/dev/null || stat -L -f '%Lp' "$1" 2>/dev/null
 }
+CR=$(printf '\r')
+# Checks one env file and collects its valid lines.
+#   $1  the env file's path
+# Sets file_lines to the KEY=value lines with a non-empty value, each ending
+# in a newline.
+load_env_file() {
+  file_lines=
+  if [ -L "$1" ] && [ ! -e "$1" ]; then
+    fail "env: $1 is a dangling symlink to $(readlink "$1")"
+  elif [ ! -e "$1" ]; then
+    ok "env: $1 absent; skipped"
+  elif [ ! -f "$1" ] || [ ! -r "$1" ]; then
+    fail "env: $1 is not a readable file"
+  else
+    mode=$(file_mode "$1")
+    case "$mode" in
+      600 | 0600 | 400 | 0400)
+        n=0
+        bad=
+        reserved=
+        while IFS= read -r line || [ -n "$line" ]; do
+          n=$((n + 1))
+          line=${line%"$CR"}
+          t=${line#"${line%%[![:space:]]*}"}
+          case "$t" in '' | '#'*) continue ;; esac
+          key=${line%%=*}
+          case "$line" in
+            *=*)
+              case "$key" in
+                '' | [0-9]* | *[!A-Za-z0-9_]*) bad="$bad $n" ;;
+                BASH* | COMP_* | CDPATH | DIRSTACK | ENV | EPOCHREALTIME | EPOCHSECONDS | \
+                  EUID | EXECIGNORE | FUNCNAME | FUNCNEST | GLOBIGNORE | GLOBSORT | GROUPS | \
+                  HISTCMD | IFS | LINENO | OPTARG | OPTERR | OPTIND | PATH | POSIXLY_CORRECT | \
+                  PPID | PS1 | PS2 | PS4 | RANDOM | SECONDS | SHELLOPTS | SRANDOM | TMOUT | UID)
+                  reserved="$reserved $n"
+                  ;;
+                *) [ "$line" = "$key=" ] || file_lines="$file_lines$line$NL" ;;
+              esac
+              ;;
+            *) bad="$bad $n" ;;
+          esac
+        done <"$1"
+        [ -z "$bad" ] || fail "env: $1 line(s)$bad not KEY=value with a valid variable name"
+        [ -z "$reserved" ] || fail "env: $1 line(s)$reserved set a name the shell reserves; use another name"
+        [ -n "$bad$reserved" ] || ok "env: $1 (mode 0${mode#0})"
+        ;;
+      *)
+        fail "env: $1 is mode ${mode:-unknown}, not 0600 or 0400 (group or other can read it); run: chmod 600 $1"
+        ;;
+    esac
+  fi
+}
+# Finds the first line for a key, the project file before the machine file.
+#   $1  the variable name
+# Sets got to the value and got_from to the file. Returns 1 when neither
+# file sets the key.
+env_value() {
+  got=
+  got_from=
+  for _src in "$PROJECT_ENV" "$ENV_FILE"; do
+    if [ "$_src" = "$PROJECT_ENV" ]; then _lines=$proj_lines; else _lines=$machine_lines; fi
+    while IFS= read -r _l; do
+      case "$_l" in
+        "$1="*)
+          got=${_l#*=}
+          got_from=$_src
+          return 0
+          ;;
+      esac
+    done <<EOF
+$_lines
+EOF
+  done
+  return 1
+}
+PROJECT_ENV=
+proj_lines=
+proj_root=$(git rev-parse --show-toplevel 2>/dev/null) || proj_root=
+if [ -n "$proj_root" ]; then
+  PROJECT_ENV="$proj_root/.orca/orca.env"
+  if git -C "$proj_root" ls-files --error-unmatch -- .orca/orca.env >/dev/null 2>&1; then
+    fail "env: $PROJECT_ENV is tracked by git, so the launcher will not read it; untrack it with: git rm --cached .orca/orca.env, and add .orca/orca.env to .gitignore"
+  else
+    load_env_file "$PROJECT_ENV"
+    proj_lines=$file_lines
+  fi
+else
+  ok "env: no git checkout here; no project env file"
+fi
+load_env_file "$ENV_FILE"
+machine_lines=$file_lines
+env_lines=$proj_lines$machine_lines
+
+# --- 3. identity -------------------------------------------------------------
 token=
+token_from=
 login=
 uid=
-if [ ! -f "$TOKEN_FILE" ]; then
-  fail "token: $TOKEN_FILE is missing; store the bot's token there, then run: chmod 600 $TOKEN_FILE"
+if [ "$IDENTITY" != bot ] && [ -n "${GH_TOKEN:-}" ]; then
+  token=$GH_TOKEN
+  token_from="GH_TOKEN from the environment"
+  ok "token: $token_from"
+elif env_value GH_TOKEN; then
+  token=$got
+  token_from="GH_TOKEN from $got_from"
+  ok "token: $token_from"
+elif [ ! -f "$TOKEN_FILE" ]; then
+  looked=
+  [ "$IDENTITY" = bot ] || looked="the environment, "
+  [ -z "$PROJECT_ENV" ] || looked="$looked$PROJECT_ENV, "
+  fail "token: no GH_TOKEN in ${looked%, } or $ENV_FILE, and $TOKEN_FILE is missing; store the bot's token there, then run: chmod 600 $TOKEN_FILE"
 elif [ ! -s "$TOKEN_FILE" ]; then
   fail "token: $TOKEN_FILE is empty"
 else
@@ -322,6 +496,7 @@ else
     600 | 0600 | 400 | 0400)
       ok "token: $TOKEN_FILE (mode 0${mode#0})"
       token=$(cat "$TOKEN_FILE")
+      token_from="the token in $TOKEN_FILE"
       ;;
     *)
       fail "token: $TOKEN_FILE is mode ${mode:-unknown}, not 0600 or 0400 (group or other can read it); run: chmod 600 $TOKEN_FILE"
@@ -348,13 +523,33 @@ if [ -n "$token" ]; then
       uid=
     fi
   else
-    fail "identity: gh api user failed with the token in $TOKEN_FILE: $(first_line "$out")"
+    fail "identity: gh api user failed with $token_from: $(first_line "$out")"
   fi
 else
   fail "identity: not checked (no usable token)"
 fi
+if [ -n "$login" ] && [ "$token_from" = "GH_TOKEN from the environment" ]; then
+  bot_token=
+  if env_value GH_TOKEN; then
+    bot_token=$got
+  elif [ -f "$TOKEN_FILE" ] && [ -s "$TOKEN_FILE" ]; then
+    case "$(file_mode "$TOKEN_FILE")" in
+      600 | 0600 | 400 | 0400) bot_token=$(cat "$TOKEN_FILE") ;;
+    esac
+  fi
+  bot_login=
+  if [ -n "$bot_token" ]; then
+    bot_login=$(GH_TOKEN="$bot_token" gh api user --jq .login 2>/dev/null) || bot_login=
+    case "$bot_login" in *[!A-Za-z0-9-]*) bot_login= ;; esac
+  fi
+  if [ -z "$bot_login" ]; then
+    echo "warn: GH_TOKEN from the environment runs as $login, and no bot token was found to compare it with; run orca --identity bot to use the bot's token"
+  elif [ "$bot_login" != "$login" ]; then
+    echo "warn: GH_TOKEN from the environment runs as $login, not the bot $bot_login; run orca --identity bot to use the bot's token"
+  fi
+fi
 
-# --- 3. repo -----------------------------------------------------------------
+# --- 4. repo -----------------------------------------------------------------
 # Local, like the SessionStart hook: parsed from the origin remote, so a
 # repository the bot cannot see is still named, and the permission check
 # below says why rather than "no repo".
@@ -404,7 +599,7 @@ if [ -n "$repo" ]; then
   fi
 fi
 
-# --- 4. install --------------------------------------------------------------
+# --- 5. install --------------------------------------------------------------
 style=${ORCA_STYLE:-}
 case "$style" in
   claude | agents) ;;
@@ -479,7 +674,7 @@ case "$style" in
     ;;
 esac
 
-# --- 5. instance -------------------------------------------------------------
+# --- 6. instance -------------------------------------------------------------
 # Same slug as the watcher's pidfile. A pid is an incumbent only if it is
 # alive AND its command line is an orca launch (pids get recycled), and it
 # is never this process (a recycled pid could be our own). An orca launch is
@@ -534,10 +729,56 @@ fi
   [ "$(cat "$record" 2>/dev/null)" = "$$" ] && rm -f "$record"
 ) </dev/null >/dev/null 2>&1 &
 
+if [ "$IDENTITY" = bot ]; then
+  unset ORCA_GIT_NAME ORCA_GIT_EMAIL
+fi
+git_name=${ORCA_GIT_NAME:-}
+if [ -z "$git_name" ] && env_value ORCA_GIT_NAME; then git_name=$got; fi
+git_email=${ORCA_GIT_EMAIL:-}
+if [ -z "$git_email" ] && env_value ORCA_GIT_EMAIL; then git_email=$got; fi
 GH_TOKEN=$token
-GIT_AUTHOR_NAME=${ORCA_GIT_NAME:-$login}
-GIT_AUTHOR_EMAIL=${ORCA_GIT_EMAIL:-$uid+$login@users.noreply.github.com}
+GIT_AUTHOR_NAME=${git_name:-$login}
+GIT_AUTHOR_EMAIL=${git_email:-$uid+$login@users.noreply.github.com}
 GIT_COMMITTER_NAME=$GIT_AUTHOR_NAME
 GIT_COMMITTER_EMAIL=$GIT_AUTHOR_EMAIL
 export GH_TOKEN GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
-exec claude --agent orca "$@"
+# After GH_TOKEN and the git identity are resolved and exported, so a file
+# line cannot replace them. printenv sees exported variables only, not the
+# launcher's own. The first line for a key wins.
+keep=
+names=" "
+while IFS= read -r line; do
+  [ -n "$line" ] || continue
+  key=${line%%=*}
+  case "$names" in *" $key "*) continue ;; esac
+  names="$names$key "
+  printenv "$key" >/dev/null || keep="$keep$line$NL"
+done <<EOF
+$env_lines
+EOF
+# The file lines go to claude through this process's environment, never on a
+# command line, where ps would show them. The load step refuses the names
+# the shell treats as special, so an export runs no code and leaves the PATH
+# search for claude alone. The lines are moved into the positional
+# parameters ahead of the command, and the export loop reads only $1 and
+# $#, so a file key named like a launcher variable cannot change the loop:
+#   KEY=value... claude --agent orca <claude args>
+set -- claude --agent orca "$@"
+k=$#
+IFS=$NL
+set -f
+for line in $keep; do set -- "$@" "$line"; done
+while [ "$k" -gt 0 ]; do
+  set -- "$@" "$1"
+  shift
+  k=$((k - 1))
+done
+while [ $# -gt 0 ]; do
+  case "$1" in
+    *=*) ;;
+    *) break ;;
+  esac
+  export "${1?}"
+  shift
+done
+exec "$@"
