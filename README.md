@@ -194,9 +194,9 @@ neither used nor changed. Setup, once:
    for that login (`gh auth login` adds one). When gh has none, it uses
    the bot token from the env files or the token file, if `gh api user`
    says that token belongs to the login; the case of the login does not
-   matter. Otherwise the check fails. The run ignores `GH_TOKEN`,
-   `ORCA_GIT_NAME` and `ORCA_GIT_EMAIL` from the shell; the git identity
-   comes from the env files, then that account's defaults.
+   matter. Otherwise the check fails. The run ignores `GH_TOKEN` from the
+   shell, and `ORCA_GIT_NAME` and `ORCA_GIT_EMAIL` from the shell and the
+   env files: git commits as that login, with its noreply address.
    The token file is read only when no other source sets
    `GH_TOKEN`; when none does, the check fails and names every place it
    looked.
@@ -370,9 +370,9 @@ fails, naming every failure in one run:
    record left by a dead session never blocks).
 
 `orca --check` runs the same checks and exits without launching.
-`orca --identity <login>` runs as that GitHub account and ignores the
-shell's `GH_TOKEN`, `ORCA_GIT_NAME` and `ORCA_GIT_EMAIL` for that run (see
-[Bot identity](#bot-identity)). Anything
+`orca --identity <login>` runs as that GitHub account and commits as that
+login; it ignores the shell's `GH_TOKEN` and every `ORCA_GIT_NAME` and
+`ORCA_GIT_EMAIL` for that run (see [Bot identity](#bot-identity)). Anything
 else on the command line is passed through to `claude`.
 
 On session start the hook injects the watcher directive; orca launches

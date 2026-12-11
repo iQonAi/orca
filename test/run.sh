@@ -2784,8 +2784,10 @@ cat >"$L_STUBS/gh" <<'STUB'
 # jq. ORCA_STUB_CALLS names a file each call's arguments are appended to.
 # ORCA_STUB_WARN is printed on stderr beside a successful `api user`.
 # ORCA_STUB_TOKEN2 is a second accepted token whose login is human (id 777).
-# `auth token --user <login>` prints GH_TOKEN when it is set, as gh does,
-# else the token ORCA_STUB_ACCOUNTS (login=token words) holds for <login>.
+# ORCA_STUB_ACCOUNTS (login=token words) are gh's stored accounts.
+# `auth status --json hosts` lists their logins under github.com. `auth token
+# --user <login>` prints the token stored for <login>, matched in exact case,
+# and ignores GH_TOKEN, as gh does; plain `auth token` prints GH_TOKEN.
 # `pr create --repo <o>/<r> ...` prints the URL of PR 1 on that repo.
 jq_expr=
 args=()
@@ -2800,12 +2802,21 @@ while [ $# -gt 0 ]; do
   shift
 done
 [ -n "${ORCA_STUB_CALLS:-}" ] && printf '%s\n' "${args[*]}" >>"$ORCA_STUB_CALLS"
+if [ "${args[0]-} ${args[1]-}" = 'auth status' ]; then
+  body=
+  for pair in ${ORCA_STUB_ACCOUNTS-}; do
+    body="$body${body:+,}{\"login\":\"${pair%%=*}\",\"state\":\"success\"}"
+  done
+  body="{\"hosts\":{\"github.com\":[$body]}}"
+  if [ -n "$jq_expr" ]; then printf '%s' "$body" | jq -r "$jq_expr"; else printf '%s\n' "$body"; fi
+  exit 0
+fi
 if [ "${args[0]-} ${args[1]-}" = 'auth token' ]; then
-  if [ -n "${GH_TOKEN-}" ]; then
+  if [ "${args[2]-}" != --user ]; then
+    [ -n "${GH_TOKEN-}" ] || exit 1
     printf '%s\n' "$GH_TOKEN"
     exit 0
   fi
-  [ "${args[2]-}" = --user ] || exit 1
   for pair in ${ORCA_STUB_ACCOUNTS-}; do
     if [ "${pair%%=*}" = "${args[3]-}" ]; then
       printf '%s\n' "${pair#*=}"
@@ -3389,6 +3400,25 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   ORCA_ENV=(ORCA_STUB_TOKEN2=ghp_human ORCA_STUB_ACCOUNTS='human=ghp_human')
   run_orca "$REPO_SSH" --check --identity human
   orca_not_said 'launcher: --check never prints the token gh stores for the login' 'ghp_human'
+  ORCA_ENV=(ORCA_STUB_TOKEN2=ghp_human ORCA_STUB_ACCOUNTS='orca-bot=ghp_x human=ghp_human')
+  run_orca "$REPO_SSH" --check --identity HUMAN
+  wassert 'launcher: --identity in another case for a gh account passes --check' test "$ORCA_RC" -eq 0
+  orca_said 'launcher: --identity in another case finds the gh account' "ok: token: gh's stored token for human"
+  orca_said 'launcher: --identity in another case for a gh account runs as it' 'ok: running as human'
+  L_ENVGIT="$L_TMP/envgit"
+  printf '%s\n' 'ORCA_GIT_NAME=Bot Name' ORCA_GIT_EMAIL=bot@example.invalid >"$L_ENVGIT"
+  chmod 600 "$L_ENVGIT"
+  ORCA_ENV=(ORCA_ENV_FILE="$L_ENVGIT")
+  run_orca "$REPO_SSH"
+  orca_said 'launcher: without --identity an env file sets the git author' 'GIT_AUTHOR_NAME=Bot Name'
+  wait_record_gone
+  ORCA_ENV=(ORCA_ENV_FILE="$L_ENVGIT" ORCA_STUB_TOKEN2=ghp_human ORCA_STUB_ACCOUNTS='human=ghp_human')
+  run_orca "$REPO_SSH" --identity human
+  wassert 'launcher: --identity with git values in an env file launches' test "$ORCA_RC" -eq 0
+  orca_said 'launcher: --identity ignores the env file ORCA_GIT_NAME' 'GIT_AUTHOR_NAME=human'
+  orca_said 'launcher: --identity ignores the env file ORCA_GIT_EMAIL' 'GIT_COMMITTER_EMAIL=777+human@users.noreply.github.com'
+  orca_not_said 'launcher: --identity never commits as the env file name' 'Bot Name'
+  wait_record_gone
   ORCA_ENV=(ORCA_STUB_TOKEN2=ghp_human ORCA_STUB_ACCOUNTS='human=ghp_stubtoken')
   run_orca "$REPO_SSH" --check --identity human
   wassert 'launcher: a gh token for another login fails --check' test "$ORCA_RC" -eq 1
@@ -3419,7 +3449,14 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   wassert 'launcher: --identity with a leading hyphen exits 2' test "$ORCA_RC" -eq 2
   run_orca "$REPO_SSH" --identity
   wassert 'launcher: --identity with no value exits 2' test "$ORCA_RC" -eq 2
-  orca_said 'launcher: --identity with no value is refused' 'orca: --identity needs a GitHub login'
+  orca_said 'launcher: --identity with no value is refused' 'orca: --identity needs a value'
+  run_orca "$REPO_SSH" --check --identity=
+  wassert 'launcher: --identity= with an empty value exits 2' test "$ORCA_RC" -eq 2
+  orca_said 'launcher: --identity= with an empty value is refused' 'orca: --identity needs a value'
+  orca_not_said 'launcher: --identity= with an empty value runs no check' 'ok: tools'
+  run_orca "$REPO_SSH" --check --identity ''
+  wassert 'launcher: --identity with an empty argument exits 2' test "$ORCA_RC" -eq 2
+  orca_said 'launcher: --identity with an empty argument is refused' 'orca: --identity needs a value'
 
   # a GH_TOKEN in an env file replaces the token file, which is then not
   # needed; the stub accepts only the token it is told to expect
