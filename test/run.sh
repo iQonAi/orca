@@ -2784,6 +2784,8 @@ cat >"$L_STUBS/gh" <<'STUB'
 # jq. ORCA_STUB_CALLS names a file each call's arguments are appended to.
 # ORCA_STUB_WARN is printed on stderr beside a successful `api user`.
 # ORCA_STUB_TOKEN2 is a second accepted token whose login is human (id 777).
+# `auth token --user <login>` prints GH_TOKEN when it is set, as gh does,
+# else the token ORCA_STUB_ACCOUNTS (login=token words) holds for <login>.
 # `pr create --repo <o>/<r> ...` prints the URL of PR 1 on that repo.
 jq_expr=
 args=()
@@ -2798,6 +2800,21 @@ while [ $# -gt 0 ]; do
   shift
 done
 [ -n "${ORCA_STUB_CALLS:-}" ] && printf '%s\n' "${args[*]}" >>"$ORCA_STUB_CALLS"
+if [ "${args[0]-} ${args[1]-}" = 'auth token' ]; then
+  if [ -n "${GH_TOKEN-}" ]; then
+    printf '%s\n' "$GH_TOKEN"
+    exit 0
+  fi
+  [ "${args[2]-}" = --user ] || exit 1
+  for pair in ${ORCA_STUB_ACCOUNTS-}; do
+    if [ "${pair%%=*}" = "${args[3]-}" ]; then
+      printf '%s\n' "${pair#*=}"
+      exit 0
+    fi
+  done
+  echo "no oauth token found for github.com account ${args[3]-}" >&2
+  exit 1
+fi
 stub_login=orca-bot
 stub_id=424242
 if [ -n "${ORCA_STUB_TOKEN2-}" ] && [ "${GH_TOKEN-}" = "$ORCA_STUB_TOKEN2" ]; then
@@ -3331,12 +3348,12 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   orca_said 'launcher: the environment wins over both env files' 'LINEAR_API_KEY=lin_shell'
   wait_record_gone
   # a GH_TOKEN from the environment whose login is not the bot's gets a
-  # warn: line; --identity bot ignores the environment's identity values
+  # warn: line; --identity <login> ignores the environment's identity values
   ORCA_ENV=(GH_TOKEN=ghp_human ORCA_STUB_TOKEN2=ghp_human)
   run_orca "$REPO_SSH" --check
   wassert 'launcher: a non-bot GH_TOKEN in the environment still passes --check' test "$ORCA_RC" -eq 0
   orca_said 'launcher: a non-bot GH_TOKEN in the environment is warned about' \
-    'warn: GH_TOKEN from the environment runs as human, not the bot orca-bot; run orca --identity bot'
+    'warn: GH_TOKEN from the environment runs as human, not the bot orca-bot; run orca --identity orca-bot'
   orca_not_said 'launcher: the warning never prints a token' 'ghp_human'
   ORCA_ENV=(GH_TOKEN=ghp_stubtoken)
   run_orca "$REPO_SSH" --check
@@ -3345,28 +3362,64 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   ORCA_ENV=(GH_TOKEN=ghp_human ORCA_STUB_TOKEN2=ghp_human ORCA_TOKEN_FILE="$L_TMP/absent-token")
   run_orca "$REPO_SSH" --check
   orca_said 'launcher: a shell GH_TOKEN with no bot token to compare is warned about' \
-    'warn: GH_TOKEN from the environment runs as human, and no bot token was found to compare it with'
+    'warn: GH_TOKEN from the environment runs as human, and no bot token was found to compare it with; run orca --identity <bot login>'
   ORCA_ENV=(GH_TOKEN=ghp_human ORCA_STUB_TOKEN2=ghp_human ORCA_GIT_NAME='Shell Name' ORCA_GIT_EMAIL=shell@example.invalid
     ORCA_STUB_SHOW='ORCA_GIT_NAME')
-  run_orca "$REPO_SSH" --identity bot
-  wassert 'launcher: --identity bot launches' test "$ORCA_RC" -eq 0
-  orca_said 'launcher: --identity bot skips the shell GH_TOKEN' 'GH_TOKEN=ghp_stubtoken'
-  orca_said 'launcher: --identity bot runs as the bot' 'ok: running as orca-bot'
-  orca_said 'launcher: --identity bot skips the shell ORCA_GIT_NAME' 'GIT_AUTHOR_NAME=orca-bot'
-  orca_said 'launcher: --identity bot skips the shell ORCA_GIT_EMAIL' 'GIT_COMMITTER_EMAIL=424242+orca-bot@users.noreply.github.com'
-  orca_said 'launcher: --identity bot does not pass the shell ORCA_GIT_NAME on' 'ORCA_GIT_NAME=unset'
-  orca_not_said 'launcher: --identity bot prints no warning' 'warn:'
+  run_orca "$REPO_SSH" --identity orca-bot
+  wassert 'launcher: --identity with the token file login launches' test "$ORCA_RC" -eq 0
+  orca_said 'launcher: --identity with the token file login skips the shell GH_TOKEN' 'GH_TOKEN=ghp_stubtoken'
+  orca_said 'launcher: --identity with the token file login uses the token file' "ok: token: $L_TOKEN (mode 0600)"
+  orca_said 'launcher: --identity with the token file login runs as that login' 'ok: running as orca-bot'
+  orca_said 'launcher: --identity skips the shell ORCA_GIT_NAME' 'GIT_AUTHOR_NAME=orca-bot'
+  orca_said 'launcher: --identity skips the shell ORCA_GIT_EMAIL' 'GIT_COMMITTER_EMAIL=424242+orca-bot@users.noreply.github.com'
+  orca_said 'launcher: --identity does not pass the shell ORCA_GIT_NAME on' 'ORCA_GIT_NAME=unset'
+  orca_not_said 'launcher: --identity prints no warning' 'warn:'
   wait_record_gone
-  ORCA_ENV=(GH_TOKEN=ghp_human ORCA_STUB_TOKEN2=ghp_human)
-  run_orca "$REPO_SSH" --check --identity=bot
-  orca_said 'launcher: --identity=bot skips the shell GH_TOKEN' "ok: token: $L_TOKEN (mode 0600)"
+  ORCA_ENV=(GH_TOKEN=ghp_stubtoken ORCA_STUB_TOKEN2=ghp_human ORCA_STUB_ACCOUNTS='orca-bot=ghp_other human=ghp_human'
+    ORCA_GIT_NAME='Shell Name' ORCA_STUB_SHOW='ORCA_GIT_NAME')
+  run_orca "$REPO_SSH" --identity human
+  wassert 'launcher: --identity with a login in gh accounts launches' test "$ORCA_RC" -eq 0
+  orca_said 'launcher: --identity takes the token gh stores for the login' "ok: token: gh's stored token for human"
+  orca_said 'launcher: --identity exports the token gh stores for the login' 'GH_TOKEN=ghp_human'
+  orca_said 'launcher: --identity with a login in gh accounts runs as that login' 'ok: running as human'
+  orca_said 'launcher: --identity with a login in gh accounts sets the git author' 'GIT_AUTHOR_NAME=human'
+  orca_said 'launcher: --identity with a login in gh accounts sets the git email' 'GIT_COMMITTER_EMAIL=777+human@users.noreply.github.com'
+  orca_not_said 'launcher: --identity with a login in gh accounts prints no warning' 'warn:'
+  wait_record_gone
+  ORCA_ENV=(ORCA_STUB_TOKEN2=ghp_human ORCA_STUB_ACCOUNTS='human=ghp_human')
   run_orca "$REPO_SSH" --check --identity human
-  wassert 'launcher: --identity with another value exits 2' test "$ORCA_RC" -eq 2
-  orca_said 'launcher: --identity with another value is refused' 'orca: --identity takes bot (got: human)'
-  orca_not_said 'launcher: --identity with another value runs no check' 'ok: tools'
+  orca_not_said 'launcher: --check never prints the token gh stores for the login' 'ghp_human'
+  ORCA_ENV=(ORCA_STUB_TOKEN2=ghp_human ORCA_STUB_ACCOUNTS='human=ghp_stubtoken')
+  run_orca "$REPO_SSH" --check --identity human
+  wassert 'launcher: a gh token for another login fails --check' test "$ORCA_RC" -eq 1
+  orca_said 'launcher: a gh token for another login is named' "fail: identity: gh's stored token for human runs as orca-bot, not human"
+  orca_not_said 'launcher: a gh token for another login does not run' 'ok: running as'
+  ORCA_ENV=(GH_TOKEN=ghp_human ORCA_STUB_TOKEN2=ghp_human)
+  run_orca "$REPO_SSH" --check --identity=ORCA-Bot
+  wassert 'launcher: --identity in another case passes --check' test "$ORCA_RC" -eq 0
+  orca_said 'launcher: --identity in another case matches the login' 'ok: running as orca-bot'
+  ORCA_ENV=(GH_TOKEN=ghp_human ORCA_STUB_TOKEN2=ghp_human ORCA_STUB_ACCOUNTS='human=ghp_human')
+  run_orca "$REPO_SSH" --check --identity nobody
+  wassert 'launcher: --identity with an unknown login fails --check' test "$ORCA_RC" -eq 1
+  orca_said 'launcher: --identity with an unknown login is named' 'fail: identity: no token for nobody; add it with: gh auth login'
+  orca_not_said 'launcher: --identity with an unknown login does not run' 'ok: running as'
+  ORCA_ENV=(ORCA_TOKEN_FILE="$L_TMP/absent-token")
+  run_orca "$REPO_SSH" --check --identity nobody
+  orca_said 'launcher: --identity with no token anywhere is named' 'fail: identity: no token for nobody; add it with: gh auth login'
+  orca_not_said 'launcher: --identity with no token anywhere does not ask for the token file' 'is missing'
+  run_orca "$REPO_SSH" --check --identity bot
+  wassert 'launcher: --identity bot exits 2' test "$ORCA_RC" -eq 2
+  orca_said 'launcher: --identity bot names the new form' 'orca: --identity bot is removed; use --identity <login>'
+  orca_not_said 'launcher: --identity bot runs no check' 'ok: tools'
+  run_orca "$REPO_SSH" --check --identity 'not_a/login'
+  wassert 'launcher: --identity with invalid characters exits 2' test "$ORCA_RC" -eq 2
+  orca_said 'launcher: --identity with invalid characters is refused' 'orca: --identity takes a GitHub login'
+  orca_not_said 'launcher: --identity with invalid characters runs no check' 'ok: tools'
+  run_orca "$REPO_SSH" --check --identity=-x
+  wassert 'launcher: --identity with a leading hyphen exits 2' test "$ORCA_RC" -eq 2
   run_orca "$REPO_SSH" --identity
   wassert 'launcher: --identity with no value exits 2' test "$ORCA_RC" -eq 2
-  orca_said 'launcher: --identity with no value is refused' 'orca: --identity needs a value'
+  orca_said 'launcher: --identity with no value is refused' 'orca: --identity needs a GitHub login'
 
   # a GH_TOKEN in an env file replaces the token file, which is then not
   # needed; the stub accepts only the token it is told to expect
@@ -3547,7 +3600,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   # usage
   run_orca "$REPO_SSH" --help
   wassert 'launcher: --help exits 0' test "$ORCA_RC" -eq 0
-  orca_said 'launcher: --help prints the usage' 'usage: orca [--check] [--repo owner/repo] [--identity bot] [claude args...]'
+  orca_said 'launcher: --help prints the usage' 'usage: orca [--check] [--repo owner/repo] [--identity <login>] [claude args...]'
   orca_not_said 'launcher: --help runs no check' 'ok:'
   run_orca "$REPO_SSH" --repo
   wassert 'launcher: --repo without a value exits 2' test "$ORCA_RC" -eq 2
