@@ -3,15 +3,16 @@
 # orca - launcher. Runs the preflight checks, exports the bot's GitHub
 # identity and execs `claude --agent orca`.
 #
-# Usage: orca [--check] [--repo owner/repo] [--identity bot] [claude args...]
+# Usage: orca [--check] [--repo owner/repo] [--identity <login>] [claude args...]
 #        orca init
 #   --check            run the checks, print the results, exit 0/1; launch
 #                      nothing, write nothing
 #   --repo owner/repo  check this repository instead of the one detected from
 #                      the origin remote of the current directory
-#   --identity bot     ignore GH_TOKEN, ORCA_GIT_NAME and ORCA_GIT_EMAIL from
-#                      the environment for this run; any other value is a
-#                      usage error
+#   --identity <login> run as this GitHub account: its token from gh's
+#                      stored accounts, else the bot token when it belongs
+#                      to <login>; ignore GH_TOKEN from the environment and
+#                      ORCA_GIT_NAME and ORCA_GIT_EMAIL from every source
 #   --help             usage
 #   init               write .orca/project.json for this checkout and open a
 #                      PR with it; see orca_init below
@@ -46,8 +47,12 @@
 # When GH_TOKEN comes from the environment, the launcher also asks gh for
 # the login of the bot token (the env files, then the token file) and prints
 # a warn: line when the two logins differ or no bot token is found.
-# --identity bot skips GH_TOKEN, ORCA_GIT_NAME and ORCA_GIT_EMAIL from the
-# environment for that run.
+# --identity <login> skips GH_TOKEN from the environment, and ORCA_GIT_NAME
+# and ORCA_GIT_EMAIL from the environment and the env files, for that run.
+# Its token is gh's stored token for the account `gh auth status` lists
+# under <login> in any case, else the bot token (the env files, then the
+# token file); gh api user must name <login>, in any case. The git
+# author and committer are that login and its noreply address.
 # The values are exported just before claude replaces this process, never
 # put on a command line, and never printed; the launcher's own settings (ORCA_TOKEN_FILE, ORCA_STYLE,
 # ...) are read from the environment only.
@@ -93,7 +98,7 @@ PROJECT_FILE=.orca/project.json
 
 usage() {
   cat <<EOF
-usage: orca [--check] [--repo owner/repo] [--identity bot] [claude args...]
+usage: orca [--check] [--repo owner/repo] [--identity <login>] [claude args...]
        orca init
 
 Runs the preflight checks, exports the bot's GitHub identity and execs
@@ -103,9 +108,13 @@ claude --agent orca. Every check runs before the launch is decided.
                      launch nothing, write nothing
   --repo owner/repo  check this repository instead of the one detected from
                      the origin remote of the current directory
-  --identity bot     ignore GH_TOKEN, ORCA_GIT_NAME and ORCA_GIT_EMAIL from
-                     the environment: take them from the project env file,
-                     the machine env file, then the token file and defaults
+  --identity <login> run as this GitHub account; the case of <login> does
+                     not matter. The token is gh's stored token for <login>
+                     (gh auth login adds one), else the bot token from the
+                     env files or the token file when it belongs to <login>.
+                     GH_TOKEN from the environment, and ORCA_GIT_NAME and
+                     ORCA_GIT_EMAIL from any source, are ignored: git
+                     commits as <login>
   --help             this text
 
 Anything else is passed through to claude.
@@ -134,7 +143,7 @@ Files
 Precedence, highest first: the environment, the project env file, the
 machine env file, then the token file and the default identity. When
 GH_TOKEN comes from the environment and its login is not the bot's, a warn:
-line names the login; --identity bot then uses the bot's token.
+line names the login; --identity <bot login> then uses the bot's token.
 
 Environment
   GH_TOKEN                       the bot's token; replaces the token file
@@ -320,14 +329,20 @@ while [ $# -gt 0 ]; do
       ;;
     --repo=*) REPO=${1#--repo=} ;;
     --identity)
-      if [ $# -lt 2 ]; then
-        echo "orca: --identity needs a value; the only one is bot" >&2
+      if [ $# -lt 2 ] || [ -z "$2" ]; then
+        echo "orca: --identity needs a value: a GitHub login" >&2
         exit 2
       fi
       shift
       IDENTITY=$1
       ;;
-    --identity=*) IDENTITY=${1#--identity=} ;;
+    --identity=*)
+      IDENTITY=${1#--identity=}
+      if [ -z "$IDENTITY" ]; then
+        echo "orca: --identity needs a value: a GitHub login" >&2
+        exit 2
+      fi
+      ;;
     -h | --help)
       usage
       exit 0
@@ -342,9 +357,13 @@ while [ $# -gt 0 ]; do
 done
 
 case "$IDENTITY" in
-  '' | bot) ;;
-  *)
-    echo "orca: --identity takes bot (got: $IDENTITY)" >&2
+  '') ;;
+  bot)
+    echo "orca: --identity bot is removed; use --identity <login> with the bot's GitHub login" >&2
+    exit 2
+    ;;
+  -* | *[!A-Za-z0-9-]*)
+    echo "orca: --identity takes a GitHub login: letters, digits and hyphens (got: $IDENTITY)" >&2
     exit 2
     ;;
 esac
@@ -475,7 +494,20 @@ token=
 token_from=
 login=
 uid=
-if [ "$IDENTITY" != bot ] && [ -n "${GH_TOKEN:-}" ]; then
+id_lower=$(printf '%s' "$IDENTITY" | tr '[:upper:]' '[:lower:]')
+gh_user=
+if [ -n "$IDENTITY" ]; then
+  gh_user=$( (unset GH_TOKEN GITHUB_TOKEN &&
+    gh auth status --hostname github.com --json hosts \
+      --jq ".hosts[\"github.com\"][]?.login | select(ascii_downcase == \"$id_lower\")") 2>/dev/null)
+  gh_user=${gh_user%%"$NL"*}
+  case "$gh_user" in *[!A-Za-z0-9-]*) gh_user= ;; esac
+fi
+if [ -n "$gh_user" ] && got=$( (unset GH_TOKEN GITHUB_TOKEN && gh auth token --user "$gh_user") 2>/dev/null) && [ -n "$got" ]; then
+  token=$got
+  token_from="gh's stored token for $gh_user"
+  ok "token: $token_from"
+elif [ -z "$IDENTITY" ] && [ -n "${GH_TOKEN:-}" ]; then
   token=$GH_TOKEN
   token_from="GH_TOKEN from the environment"
   ok "token: $token_from"
@@ -483,9 +515,10 @@ elif env_value GH_TOKEN; then
   token=$got
   token_from="GH_TOKEN from $got_from"
   ok "token: $token_from"
+elif [ -n "$IDENTITY" ] && [ ! -f "$TOKEN_FILE" ]; then
+  fail "identity: no token for $IDENTITY; add it with: gh auth login"
 elif [ ! -f "$TOKEN_FILE" ]; then
-  looked=
-  [ "$IDENTITY" = bot ] || looked="the environment, "
+  looked="the environment, "
   [ -z "$PROJECT_ENV" ] || looked="$looked$PROJECT_ENV, "
   fail "token: no GH_TOKEN in ${looked%, } or $ENV_FILE, and $TOKEN_FILE is missing; store the bot's token there, then run: chmod 600 $TOKEN_FILE"
 elif [ ! -s "$TOKEN_FILE" ]; then
@@ -515,7 +548,15 @@ if [ -n "$token" ]; then
     ident_ok=1
     case "$uid" in '' | *[!0-9]*) ident_ok=0 ;; esac
     case "$login" in '' | *[!A-Za-z0-9-]*) ident_ok=0 ;; esac
-    if [ "$ident_ok" = 1 ]; then
+    if [ "$ident_ok" = 1 ] && [ -n "$IDENTITY" ] &&
+      [ "$(printf '%s' "$login" | tr '[:upper:]' '[:lower:]')" != "$id_lower" ]; then
+      case "$token_from" in
+        "gh's stored token for "*) fail "identity: $token_from runs as $login, not $IDENTITY" ;;
+        *) fail "identity: no token for $IDENTITY; add it with: gh auth login" ;;
+      esac
+      login=
+      uid=
+    elif [ "$ident_ok" = 1 ]; then
       ok "running as $login"
     else
       fail "identity: unexpected gh api user output"
@@ -543,9 +584,9 @@ if [ -n "$login" ] && [ "$token_from" = "GH_TOKEN from the environment" ]; then
     case "$bot_login" in *[!A-Za-z0-9-]*) bot_login= ;; esac
   fi
   if [ -z "$bot_login" ]; then
-    echo "warn: GH_TOKEN from the environment runs as $login, and no bot token was found to compare it with; run orca --identity bot to use the bot's token"
+    echo "warn: GH_TOKEN from the environment runs as $login, and no bot token was found to compare it with; run orca --identity <bot login> to use the bot's token"
   elif [ "$bot_login" != "$login" ]; then
-    echo "warn: GH_TOKEN from the environment runs as $login, not the bot $bot_login; run orca --identity bot to use the bot's token"
+    echo "warn: GH_TOKEN from the environment runs as $login, not the bot $bot_login; run orca --identity $bot_login to use the bot's token"
   fi
 fi
 
@@ -729,13 +770,16 @@ fi
   [ "$(cat "$record" 2>/dev/null)" = "$$" ] && rm -f "$record"
 ) </dev/null >/dev/null 2>&1 &
 
-if [ "$IDENTITY" = bot ]; then
+git_name=
+git_email=
+if [ -n "$IDENTITY" ]; then
   unset ORCA_GIT_NAME ORCA_GIT_EMAIL
+else
+  git_name=${ORCA_GIT_NAME:-}
+  if [ -z "$git_name" ] && env_value ORCA_GIT_NAME; then git_name=$got; fi
+  git_email=${ORCA_GIT_EMAIL:-}
+  if [ -z "$git_email" ] && env_value ORCA_GIT_EMAIL; then git_email=$got; fi
 fi
-git_name=${ORCA_GIT_NAME:-}
-if [ -z "$git_name" ] && env_value ORCA_GIT_NAME; then git_name=$got; fi
-git_email=${ORCA_GIT_EMAIL:-}
-if [ -z "$git_email" ] && env_value ORCA_GIT_EMAIL; then git_email=$got; fi
 GH_TOKEN=$token
 GIT_AUTHOR_NAME=${git_name:-$login}
 GIT_AUTHOR_EMAIL=${git_email:-$uid+$login@users.noreply.github.com}
