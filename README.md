@@ -8,7 +8,7 @@ from issue to merge, on your infrastructure.
 A lead-developer orchestrator agent for [Claude Code](https://claude.com/claude-code),
 plus the GitHub watcher that gives it fast change detection.
 
-Yitro runs as the main session agent. It watches a project's GitHub issues,
+yitro runs as the main session agent. It watches a project's GitHub issues,
 plans work, dispatches it to subagent workers in isolated git worktrees, and
 drives the resulting PRs through review to merge. You file issues; yitro does
 the rest and reports a digest each cycle.
@@ -16,7 +16,7 @@ the rest and reports a digest each cycle.
 > [!WARNING]
 > **Run yitro on private repos only.**
 >
-> Yitro treats any `@bot-handle` mention in an issue or PR comment as an
+> yitro treats any `@bot-handle` mention in an issue or PR comment as an
 > instruction addressed to itself. The playbook tells it to act only on
 > mentions from accounts with write access or better, but that is a prompt
 > instruction, not enforced code. On a public repo that is an unauthenticated
@@ -29,7 +29,7 @@ the rest and reports a digest each cycle.
 
 ## Why the name
 
-Yitro is the Hebrew name of Jethro. In Exodus 18 he saw Moses judge every
+yitro is the Hebrew name of Jethro. In Exodus 18 he saw Moses judge every
 case himself, and told him to stop. He told Moses to appoint leaders over
 thousands, hundreds, fifties and tens, and to take only the hard cases.
 This tool works the same way: yitro leads, and workers do the task work.
@@ -49,13 +49,13 @@ This tool works the same way: yitro leads, and workers do the task work.
 ## Requirements
 
 - Claude Code CLI
-- `gh` (GitHub CLI). Yitro authenticates with the bot's own token (see
+- `gh` (GitHub CLI). yitro authenticates with the bot's own token (see
   [Bot identity](#bot-identity)), so it needs no `gh auth login` of its own
 - `jq`
 - bash, git
 - a GitHub account for the bot, with write access to the repos yitro manages
 - "Allow auto-merge" turned on in each repo yitro manages (Settings, General,
-  Pull Requests). Yitro merges through auto-merge, so you approve and GitHub
+  Pull Requests). yitro merges through auto-merge, so you approve and GitHub
   merges (see [What gates a merge](#what-gates-a-merge))
 - for a Linear project: the Linear MCP server, connected as a dedicated bot
   Linear user that is a member of the project's Linear team. Setting up that
@@ -139,7 +139,7 @@ Re-runs are idempotent. Anything replaced is backed up to
 
 ### Bot identity
 
-Yitro runs as a GitHub account of its own, so every comment, branch and PR it
+yitro runs as a GitHub account of its own, so every comment, branch and PR it
 makes is the bot's, and a mention from you is unambiguously an instruction.
 The launcher, `yitro`, supplies that identity; your own `gh auth` session is
 neither used nor changed. Setup, once:
@@ -239,7 +239,7 @@ Bot identity, above, is the GitHub token's scopes. This section is a
 different thing: Claude Code's own tool-use allowlist, the one that decides
 whether yitro can run a command without a permission prompt.
 
-Yitro's worker lifecycle needs these `gh` subcommand groups pre-approved in
+yitro's worker lifecycle needs these `gh` subcommand groups pre-approved in
 `permissions.allow`, in `~/.claude/settings.json`:
 
 ```json
@@ -252,7 +252,7 @@ Yitro's worker lifecycle needs these `gh` subcommand groups pre-approved in
 `gh repo view` is separate from the other three: yitro and the watcher both
 run it at startup to detect the repo from the current directory.
 
-Yitro cannot add these itself, even with your explicit go-ahead in chat.
+yitro cannot add these itself, even with your explicit go-ahead in chat.
 Editing its own permission grants is a hard safety boundary, and it holds
 regardless of conversational approval. Add them by hand.
 
@@ -427,26 +427,26 @@ On session start the hook injects the watcher directive; yitro launches
 assess open issues, plan, dispatch, review, merge, digest. The first digest
 names the account it runs as.
 
-Yitro reads the tracker, GitHub or Linear, from the project data file; see
+yitro reads the tracker, GitHub or Linear, from the project data file; see
 [Project data](#project-data). When a session starts without the file,
 yitro asks you for the values, runs `yitro init` with your answers, and takes
 the init PR through review to merge like any other PR. In either tracker,
 work is modelled as epics and tasks:
 
 - An **epic** is an issue with the `epic` label, on GitHub and on Linear. An
-  issue that already has sub-issues is treated the same way. Yitro never
+  issue that already has sub-issues is treated the same way. yitro never
   dispatches the epic itself.
-- Yitro splits an epic only when it carries a dispatch signal. It then comments a plan on the epic, creates each task as a
+- yitro splits an epic only when it carries a dispatch signal. It then comments a plan on the epic, creates each task as a
   sub-issue and adds `ready-for-agent` to each one. An epic without that
   signal is left as it is.
-- A **task** is a sub-issue. Yitro dispatches each task to a worker, which
+- A **task** is a sub-issue. yitro dispatches each task to a worker, which
   opens one PR for it. Code, branches and PRs stay on GitHub with both
   trackers.
 - An issue without the `epic` label and without sub-issues is a task on its
   own, so a single issue works as before.
 - A task labelled `HITL` (human in the loop) is dispatched as usual, but
   yitro never merges its PR. It asks you before any step that changes
-  direction and lists the PR in the digest as waiting for a human. Yitro adds
+  direction and lists the PR in the digest as waiting for a human. yitro adds
   `HITL` itself when it splits an epic and a task needs a human, or when the
   epic or the task says so.
 - An issue labelled `no-agent` is never dispatched, on GitHub or Linear,
@@ -464,7 +464,7 @@ Linear team named in `.yitro/project.json` wrote it; see
 [Issue and PR comments are an instruction channel](#issue-and-pr-comments-are-an-instruction-channel).
 The watcher polls the team's open Linear issues beside GitHub, so a change
 on Linear wakes yitro the same way; see [Linear polling](#linear-polling).
-Yitro then reads the recently updated Linear issues and their comments.
+yitro then reads the recently updated Linear issues and their comments.
 
 Signals yitro reacts to on GitHub:
 
@@ -473,7 +473,7 @@ Signals yitro reacts to on GitHub:
   unless the number is one yitro currently owns, which it does not wake for; see
   [The ignore set](#the-ignore-set).
 
-The bot handle is the login yitro runs as. Yitro's own comments are never
+The bot handle is the login yitro runs as. yitro's own comments are never
 signals, and it acts on an instruction only when its author has write access
 or better on the repository; anything else is surfaced in the digest. A
 project `CLAUDE.md` may still name the handle for the assignment convention;
@@ -532,7 +532,7 @@ That branch and your working tree do not change, so the file reaches the
 default branch only through the PR. The push and the PR use your own `git`
 and `gh` credentials, not the bot's token.
 
-Yitro also runs `yitro init` itself when a session starts without the file.
+yitro also runs `yitro init` itself when a session starts without the file.
 It asks you for each value first and feeds your answers to `yitro init` on
 stdin. It then handles the init PR like any other PR: review, approval,
 merge, teardown. Inside the yitro session, `gh` uses the bot's token that
@@ -548,7 +548,7 @@ the launcher exported, so that PR is opened as the bot.
 
 ### The ignore set
 
-Yitro's own workers push commits, open PRs and post review comments all through
+yitro's own workers push commits, open PRs and post review comments all through
 a dispatch cycle, and every one of those is a change the watcher exits on — so
 yitro is re-invoked to be told about work it just did itself.
 `gh-watch.sh --ignore "20 45" <owner>/<repo>` records the numbers yitro
@@ -570,7 +570,7 @@ the next poll on.
 The blind spot is deliberate and worth knowing: an external comment, an
 `@bot-handle` mention or an `on-hold` label on an ignored number does not wake
 the watcher either. Nothing in the snapshot can tell those from yitro's own
-work, since both act as the same login. Yitro compensates with its own poll
+work, since both act as the same login. yitro compensates with its own poll
 cadence — 60s while comments are flowing — and re-reads its own PRs before
 it turns on auto-merge. While a PR waits for a human, yitro takes the PR and
 its issue out of the ignore set, so the approval, the merge and any `on-hold`
@@ -578,7 +578,7 @@ label wake it.
 
 ## Safety and blast radius
 
-Yitro is an autonomous agent holding the bot's GitHub token, with write access
+yitro is an autonomous agent holding the bot's GitHub token, with write access
 to your repo and a shell on your machine. Read this before pointing it at
 anything.
 
@@ -617,7 +617,7 @@ included. The opt-out is the `no-agent` label, which stops dispatch on any
 issue. Comments are narrower: yitro acts on a mention only when a member of
 the Linear team named in `.yitro/project.json` wrote it, whether or not they
 have access to the repository. A mention from anyone else is surfaced in
-the digest and not acted on. Yitro should act as a dedicated bot Linear
+the digest and not acted on. yitro should act as a dedicated bot Linear
 user. If it finds a human account instead, it says so in the digest and
 ignores assignments, because every issue that person assigns to themselves
 would otherwise look like work for yitro.
@@ -662,11 +662,11 @@ The agent frontmatter in `agents/yitro.md` sets only `name`, `description`, and
 whatever tool permissions your Claude Code session already grants.
 `agents/yitro-reviewer.md` limits the `yitro-reviewer` agent to Read, Grep and
 Glob. It has no shell, so a PR's text cannot steer it into running `gh`
-with the bot's token. Yitro fetches the PR for it and posts its findings.
+with the bot's token. yitro fetches the PR for it and posts its findings.
 
 ### GitHub token scopes
 
-`install.sh` never invokes `gh` — it neither checks nor requests scopes. Yitro
+`install.sh` never invokes `gh` — it neither checks nor requests scopes. yitro
 does not use your `gh auth` session at all: the launcher exports the bot's own
 token from `~/.config/yitro/token` (or the `GH_TOKEN` an env file or the
 environment sets) as `GH_TOKEN`, and everything yitro runs —
@@ -772,15 +772,15 @@ The worker lifecycle in `agents/yitro.md:311-345` specifies:
 
 1. The `yitro-reviewer` agent (`agents/yitro-reviewer.md`) is started for
    every PR, checking issue completion, security, maintainability, and bugs.
-   Yitro posts its findings as one comment-only PR review, so they become
+   yitro posts its findings as one comment-only PR review, so they become
    resolvable threads.
 2. If the project's `CLAUDE.md` names an external reviewer, that reviewer is
    requested in parallel.
-3. Yitro waits for the internal review and every requested external review.
+3. yitro waits for the internal review and every requested external review.
 4. Every thread must be addressed — fixed, then replied to with the fix and its
    commit hash; or replied to with a justification. Silent resolution is
    forbidden.
-5. Yitro merges through GitHub auto-merge, because branch protection needs a
+5. yitro merges through GitHub auto-merge, because branch protection needs a
    human approval and yitro cannot approve its own PR. Once CI passes, every
    thread is resolved **and none is critical**, yitro runs
    `gh pr merge <n> --auto --squash` and asks you to review. GitHub merges
@@ -808,7 +808,7 @@ as well as the model follows its playbook.
 ### Not verified, not implemented
 
 - **Branch protection is unverified.** Nothing in this repo reads, respects, or
-  handles branch protection rules. Yitro merges with ordinary `gh` calls, so
+  handles branch protection rules. yitro merges with ordinary `gh` calls, so
   GitHub's own enforcement applies to it as to any other client — but that has
   not been tested here. The playbook assumes a rule that needs a human
   approval and merges through auto-merge for that reason
@@ -822,7 +822,7 @@ as well as the model follows its playbook.
   activity (`agents/yitro.md:204-207`), so cost scales with how busy the repo is.
   No measured figure is available; tracked in
   [#23](https://github.com/iQonAi/yitro/issues/23).
-- **The `agents` install style is untested.** Yitro has never been run under a
+- **The `agents` install style is untested.** yitro has never been run under a
   Codex, Cursor, or Gemini-class harness; the Claude Code features it would
   need are listed under [Install](#install).
 

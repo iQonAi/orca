@@ -20,18 +20,18 @@ Reports are answered on the advisory thread. No response time is promised.
 
 ## Threat model
 
-Yitro is an autonomous agent. It holds a live `gh` token, has write access to
+yitro is an autonomous agent. It holds a live `gh` token, has write access to
 the repository it manages, and runs a shell on the machine that hosts it. The
 README section [Safety and blast radius](README.md#safety-and-blast-radius)
 holds the detail. In short:
 
-- **Yitro acts as the maintainer who runs it.** It uses that account's token
+- **yitro acts as the maintainer who runs it.** It uses that account's token
   and repository write access. What it does on the machine and on the
   repository is listed under [What yitro can do](README.md#what-yitro-can-do);
   the operations it performs, and the token scopes they need, are under
-  [GitHub token scopes](README.md#github-token-scopes). Yitro uses whatever
+  [GitHub token scopes](README.md#github-token-scopes). yitro uses whatever
   scopes your `gh auth` session already has.
-- **Issue and PR comments are an instruction channel.** Yitro treats any
+- **Issue and PR comments are an instruction channel.** yitro treats any
   `@bot-handle` mention as an instruction to itself, and nothing checks who
   wrote it. Everyone who can comment is inside the trust boundary, and read
   access is enough to comment. On a public repository that is anyone with a
