@@ -34,10 +34,10 @@ pass=0
 fail=0
 
 # ---------------------------------------------------------------------------
-# orca-start-watcher.sh (SessionStart)
+# yitro-start-watcher.sh (SessionStart)
 #
 # This hook is not a blocking gate: it reads the SessionStart JSON payload on
-# stdin, gates on `agent_type == "orca"`, resolves the repo LOCALLY from the
+# stdin, gates on `agent_type == "yitro"`, resolves the repo LOCALLY from the
 # git remote of the payload's `cwd`, prints its directive to STDOUT, and always
 # exits 0. So it needs a runner that feeds a JSON payload on stdin and asserts
 # stdout, not exit-code + stderr.
@@ -46,7 +46,7 @@ fail=0
 # `remote.origin.url`) stand in for the workspace, so there is no network call
 # and no real GitHub repo required.
 
-WATCHER_HOOK="$HOOKS_DIR/orca-start-watcher.sh"
+WATCHER_HOOK="$HOOKS_DIR/yitro-start-watcher.sh"
 BASH_BIN="$(command -v bash)"
 
 # Temp git repos: one with an SSH remote, one with an HTTPS remote (to exercise
@@ -96,7 +96,7 @@ run_watcher() {
   pass=$((pass + 1))
 }
 
-# non-orca session (a subagent carrying its own type): no directive, exit 0
+# non-yitro session (a subagent carrying its own type): no directive, exit 0
 run_watcher 0 EMPTY \
   'no-op: subagent (agent_type=implementer) injects nothing' \
   "{\"agent_type\":\"implementer\",\"cwd\":\"$REPO_SSH\"}"
@@ -111,23 +111,30 @@ run_watcher 0 EMPTY \
   'fail-open: malformed stdin injects nothing, exits 0' \
   'not json at all'
 
-# orca session, cwd has no git remote: no directive (repo unresolved)
+# yitro session, cwd has no git remote: no directive (repo unresolved)
 run_watcher 0 EMPTY \
-  'no-op: orca session whose cwd has no git remote' \
-  "{\"agent_type\":\"orca\",\"cwd\":\"$REPO_NONE\"}"
+  'no-op: yitro session whose cwd has no git remote' \
+  "{\"agent_type\":\"yitro\",\"cwd\":\"$REPO_NONE\"}"
 
-# orca session, SSH remote: injects the watcher directive with the repo
+# yitro session, SSH remote: injects the watcher directive with the repo
 run_watcher 0 'gh-watch.sh octocat/hello-world' \
-  'inject: orca session (SSH remote) emits the watcher directive with the repo' \
-  "{\"agent_type\":\"orca\",\"cwd\":\"$REPO_SSH\"}"
+  'inject: yitro session (SSH remote) emits the watcher directive with the repo' \
+  "{\"agent_type\":\"yitro\",\"cwd\":\"$REPO_SSH\"}"
 run_watcher 0 'run_in_background' \
   'inject: directive names run_in_background (agent-launched, harness-tracked)' \
-  "{\"agent_type\":\"orca\",\"cwd\":\"$REPO_SSH\"}"
+  "{\"agent_type\":\"yitro\",\"cwd\":\"$REPO_SSH\"}"
 
-# orca session, HTTPS remote: normalized to the same owner/repo
+# yitro session, HTTPS remote: normalized to the same owner/repo
 run_watcher 0 'octocat/hello-world' \
-  'inject: orca session (HTTPS remote) normalizes to owner/repo' \
-  "{\"agent_type\":\"orca\",\"cwd\":\"$REPO_HTTPS\"}"
+  'inject: yitro session (HTTPS remote) normalizes to owner/repo' \
+  "{\"agent_type\":\"yitro\",\"cwd\":\"$REPO_HTTPS\"}"
+run_watcher 0 'Yitro watcher autostart' \
+  'inject: directive opens with "Yitro watcher autostart"' \
+  "{\"agent_type\":\"yitro\",\"cwd\":\"$REPO_SSH\"}"
+
+run_watcher 0 EMPTY \
+  'no-op: old agent_type=orca session injects nothing' \
+  "{\"agent_type\":\"orca\",\"cwd\":\"$REPO_SSH\"}"
 
 # ---------------------------------------------------------------------------
 # gh-watch.sh — single-instance-per-repo guard
