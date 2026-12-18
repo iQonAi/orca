@@ -251,12 +251,19 @@ install_one() { # $1 src, $2 dst - link by default, ORCA_MODE=copy to copy
 
 retire_legacy() {
   [ -e "$1" ] || [ -L "$1" ] || return 0
-  if installer_made "$1" "$2"; then
-    backup "$1"
-    echo "    retired: $1 (left by an orca install)"
-  else
-    echo "    left alone: $1 (not what the orca installer created - yours, or edited)"
-  fi
+  installer_made "$1" "$2" && verdict=0 || verdict=$?
+  case "$verdict" in
+    0)
+      backup "$1"
+      echo "    retired: $1 (left by an orca install)"
+      ;;
+    2)
+      echo "    left alone: $1 (cannot verify it without an orca checkout in $HOME/.local/share/orca - remove it yourself if orca installed it)"
+      ;;
+    *)
+      echo "    left alone: $1 (not what the orca installer created - yours, or edited)"
+      ;;
+  esac
 }
 
 migrate_config() {
@@ -445,8 +452,6 @@ installer_made() { # $1 dst, $2 source path inside the repo
     cmp -s "$YITRO_REPO/$2" "$1" 2>/dev/null
   elif [ -n "$LEGACY_REPO" ] && [ -f "$LEGACY_REPO/$2" ]; then
     cmp -s "$LEGACY_REPO/$2" "$1" 2>/dev/null
-  elif [ -n "$YITRO_REPO" ]; then
-    return 1
   else
     return 2
   fi
@@ -466,8 +471,12 @@ remove_installed() { # $1 dst, $2 source path inside the repo
       fi
       ;;
     2)
-      echo "    ! cannot verify $1 without a local yitro checkout - left in place"
-      echo "      (re-run --uninstall from a checkout, e.g. git clone && ./install.sh --uninstall)"
+      if [ -n "$YITRO_REPO" ]; then
+        echo "    ! cannot verify $1: no checkout here holds $2 to compare against - left in place"
+      else
+        echo "    ! cannot verify $1 without a local yitro checkout - left in place"
+        echo "      (re-run --uninstall from a checkout, e.g. git clone && ./install.sh --uninstall)"
+      fi
       LEFT=$((LEFT + 1))
       ;;
     *)

@@ -2195,6 +2195,22 @@ wassert 'install: an old copy-mode file matching ~/.local/share/orca is removed'
 wassert 'install: an edited old copy-mode file is left alone' \
   bash -c "grep -q 'edited hook' '$IHL4/.claude/hooks/orca-start-watcher.sh'"
 
+IHL14="$INST_TMP/legacy14"
+mkdir -p "$IHL14/.claude/agents" "$IHL14/.local/bin"
+cp "$OLD_REPO/agents/orca.md" "$IHL14/.claude/agents/orca.md"
+cp "$OLD_REPO/bin/orca" "$IHL14/.local/bin/orca"
+OUTL14="$(YITRO_STYLE=claude HOME="$IHL14" sh "$INSTALL_SH" </dev/null 2>&1)"
+L14_NOTE="left alone: $IHL14/.local/bin/orca (cannot verify it without an orca checkout in $IHL14/.local/share/orca - remove it yourself if orca installed it)"
+printf '%s' "$OUTL14" | grep -qF "$L14_NOTE" && L14_SAID=1 || L14_SAID=0
+wassert 'install: an old copy-mode file with no orca checkout to compare against is named as unverified' test "$L14_SAID" = 1
+printf '%s' "$OUTL14" | grep -qF "left alone: $IHL14/.local/bin/orca (not what the orca installer created" && L14_YOURS=1 || L14_YOURS=0
+wassert "install: an old copy-mode file with no orca checkout is not called the user's own" test "$L14_YOURS" = 0
+OUTL14U="$(HOME="$IHL14" sh "$INSTALL_SH" --uninstall </dev/null 2>&1)"
+RCL14U=$?
+wassert 'uninstall: an old copy-mode file with no orca checkout to compare against exits 1' test "$RCL14U" -eq 1
+printf '%s' "$OUTL14U" | grep -qF "! cannot verify $IHL14/.claude/agents/orca.md: no checkout here holds agents/orca.md to compare against - left in place" && L14U_SAID=1 || L14U_SAID=0
+wassert 'uninstall: an old copy-mode file with no orca checkout is named as unverified' test "$L14U_SAID" = 1
+
 IHL5="$INST_TMP/legacy5"
 mkdir -p "$IHL5"
 OUTL5="$(ORCA_STYLE=agents HOME="$IHL5" sh "$INSTALL_SH" </dev/null 2>&1)"
