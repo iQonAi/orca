@@ -600,14 +600,14 @@ On your machine:
   `build | lint | typecheck | test` commands (`agents/yitro.md:305-306`).
 - **Claude-style install only:** `install.sh` symlinks (or copies) the agent,
   hook, and watcher into `~/.claude/` and adds a `SessionStart` hook to
-  `~/.claude/settings.json` (`install.sh:78-114`). That is a global change, not
+  `~/.claude/settings.json` (`install.sh:275-345`). That is a global change, not
   a per-project one: the hook is invoked on every Claude Code session start, in
   every project. It exits immediately unless the session is the yitro agent
   (`hooks/yitro-start-watcher.sh:53`) — in any other session it makes no network
   call and spawns nothing. The agents-style install wires no hook at all
-  (`install.sh:116-124`).
+  (`install.sh:347-357`).
 - The default install symlinks rather than copies (`YITRO_MODE=link`,
-  `install.sh:66-76`), so what runs is the clone at `~/.local/share/yitro`.
+  `install.sh:238-250`), so what runs is the clone at `~/.local/share/yitro`.
   The piped installer clones it at `YITRO_REF` (a release tag, `v0.2.0` by
   default), and a re-run moves it to that tag, so the playbook and watcher on
   your machine track that release. `YITRO_REF=main` follows `main` instead,
@@ -651,7 +651,7 @@ at prose, not at code that enforces it.
 | ---------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------ |
 | Verify the token and read the bot's login and id                 | `bin/yitro` — `gh api user`                                       | read user profile        |
 | Read the bot's permission on the repository                      | `bin/yitro` — `gh api repos/<repo>/collaborators/<login>/permission` | read repo metadata    |
-| Poll open issues and PRs every 30s — number, `updatedAt`, labels only | `scripts/gh-watch.sh:567` — `gh issue list`, `gh pr list`    | read issues and PRs      |
+| Poll open issues and PRs every 30s — number, `updatedAt`, labels only | `scripts/gh-watch.sh:571` — `gh issue list`, `gh pr list`    | read issues and PRs      |
 | Resolve `<owner>/<repo>` from the cwd                            | `scripts/gh-watch.sh:123` — `gh repo view`, when no repo is given; `agents/yitro.md:52` reads it with `yitro-project.sh github.repo`, which makes no API call | read repo metadata       |
 | Read issue assignees and recent comments each cycle              | `agents/yitro.md:166-167`                                           | read issues              |
 | List PRs that request the bot as a reviewer each cycle, and who asked | `agents/yitro.md:175-178` — `gh pr list --search "user-review-requested:<login>"`, `gh api --paginate .../issues/<n>/events` | read pull requests and issues |
