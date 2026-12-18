@@ -2419,6 +2419,11 @@ wassert 'uninstall: points at the backup dir instead of restoring blind' \
   test "$UN_BACKUP_NOTE" = 1
 printf '%s' "$OUTU4" | grep -q -- '--restore <run>' && UN_RESTORE_NOTE=1 || UN_RESTORE_NOTE=0
 wassert 'uninstall: the backup note points at --restore' test "$UN_RESTORE_NOTE" = 1
+IH30="$INST_TMP/h30"
+mkdir -p "$IH30/.orca-backups/20250101-000000"
+OUTU30="$(HOME="$IH30" sh "$INSTALL_SH" --uninstall </dev/null 2>&1)"
+printf '%s' "$OUTU30" | grep -qxF "  note: files the installer replaced are still in $IH30/.orca-backups/" && UN_ORCA_NOTE=1 || UN_ORCA_NOTE=0
+wassert 'uninstall: points at an old ~/.orca-backups dir' test "$UN_ORCA_NOTE" = 1
 
 # Without jq, uninstall must change no JSON at all: it prints the entry to
 # delete by hand, exactly as install prints the entry to add by hand. Editing
