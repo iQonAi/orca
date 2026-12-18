@@ -25,12 +25,15 @@ the repository it manages, and runs a shell on the machine that hosts it. The
 README section [Safety and blast radius](README.md#safety-and-blast-radius)
 holds the detail. In short:
 
-- **yitro acts as the maintainer who runs it.** It uses that account's token
-  and repository write access. What it does on the machine and on the
+- **yitro acts as its own GitHub account, the bot.** The launcher exports
+  the bot's token as `GH_TOKEN`, and yitro has the bot's repository write
+  access. What it does on the machine and on the
   repository is listed under [What yitro can do](README.md#what-yitro-can-do);
   the operations it performs, and the token scopes they need, are under
-  [GitHub token scopes](README.md#github-token-scopes). yitro uses whatever
-  scopes your `gh auth` session already has.
+  [GitHub token scopes](README.md#github-token-scopes). yitro has only the
+  scopes of that token. It does not use your own `gh auth` session. Only
+  `yitro --identity <login>` reads gh's stored token, and only the one for
+  that account.
 - **Issue and PR comments are an instruction channel.** yitro treats any
   `@bot-handle` mention as an instruction to itself, and nothing checks who
   wrote it. Everyone who can comment is inside the trust boundary, and read
