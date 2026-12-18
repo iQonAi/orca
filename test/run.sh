@@ -4343,6 +4343,8 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
     test "$(git -C "$P_I1" diff --name-only main chore/yitro-init)" = .yitro/project.json
   wassert 'init: the branch is one commit ahead of main' \
     test "$(git -C "$P_I1" rev-list --count main..chore/yitro-init)" = 1
+  wassert 'init: the commit says it adds the yitro project data file' \
+    test "$(git -C "$P_I1" log -1 --format=%s chore/yitro-init)" = 'chore: add the yitro project data file'
   wassert 'init: the branch is pushed to origin' \
     git -C "$P_I1.git" rev-parse -q --verify refs/heads/chore/yitro-init
   wassert 'init: calls gh pr create for the origin repo and the branch' \
