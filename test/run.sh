@@ -4349,6 +4349,8 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
     git -C "$P_I1.git" rev-parse -q --verify refs/heads/chore/yitro-init
   wassert 'init: calls gh pr create for the origin repo and the branch' \
     grep -qF 'pr create --repo octocat/proj --head chore/yitro-init --base main' "$P_I1.calls"
+  wassert 'init: the PR title says it adds the yitro project data file' \
+    grep -qF -- '--title chore: add the yitro project data file' "$P_I1.calls"
   wassert 'init: never moves main' test "$(git -C "$P_I1" rev-parse main)" = "$P_I1_MAIN"
   wassert "init: leaves origin's main as it was" test "$(git -C "$P_I1.git" rev-parse main)" = "$P_I1_ORIGIN_MAIN"
   wassert 'init: leaves main checked out' test "$(git -C "$P_I1" symbolic-ref --short HEAD)" = main
