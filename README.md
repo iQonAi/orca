@@ -283,7 +283,7 @@ Removes:
 - the `SessionStart` entry it wired into `~/.claude/settings.json`
 
 Only if it is what the installer would have written: an **absolute** symlink
-into an yitro checkout at the same relative path, or — in `YITRO_MODE=copy` — a
+into a yitro checkout at the same relative path, or — in `YITRO_MODE=copy` — a
 file still byte-identical to the repo's. A path you replaced or edited is
 yours; it is printed as `left alone: …` and kept.
 
