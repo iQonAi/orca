@@ -660,7 +660,7 @@ at prose, not at code that enforces it.
 | Push the worker branch                                           | `agents/yitro.md:307`                                             | write repo contents      |
 | Open the PR, post review comments, reply to and resolve threads  | `agents/yitro.md:307`, `agents/yitro.md:314-322`                   | write pull requests      |
 | Request an external reviewer                                     | `agents/yitro.md:313` — `gh api -X POST .../requested_reviewers`  | write pull requests      |
-| Turn on auto-merge for the PR, or turn it off                    | `agents/yitro.md:326`, `agents/yitro.md:339`                       | write contents and PRs   |
+| Turn on auto-merge for the PR, or turn it off                    | `agents/yitro.md:326`, `agents/yitro.md:337`                       | write contents and PRs   |
 
 Net, for the bot's fine-grained token: Metadata: read, Issues: read/write,
 Contents: read/write, Pull requests: read/write — plus Workflows: write if a
@@ -734,7 +734,7 @@ of open issues against the key's Linear rate limit.
 
 ### What gates a merge
 
-The worker lifecycle in `agents/yitro.md:311-346` specifies:
+The worker lifecycle in `agents/yitro.md:311-345` specifies:
 
 1. The `yitro-reviewer` agent (`agents/yitro-reviewer.md`) is started for
    every PR, checking issue completion, security, maintainability, and bugs.
@@ -764,7 +764,7 @@ The worker lifecycle in `agents/yitro.md:311-346` specifies:
    without asking (`agents/yitro.md:287-290`).
 8. **`HITL` gate:** yitro never turns on auto-merge for the PR of a task
    labelled `HITL`. The human merges it, and yitro lists the PR in the digest
-   as waiting for a human (`agents/yitro.md:345-346`).
+   as waiting for a human (`agents/yitro.md:343-344`).
 
 **These gates are prompt instructions, not enforced code.** The executable
 files in this repo are the launcher, the watcher, the project data reader, the
@@ -779,7 +779,7 @@ follows its playbook.
   GitHub's own enforcement applies to it as to any other client — but that has
   not been tested here. The playbook assumes a rule that needs a human
   approval and merges through auto-merge for that reason
-  (`agents/yitro.md:323-346`). The playbook does say never to commit or merge local `main`
+  (`agents/yitro.md:323-344`). The playbook does say never to commit or merge local `main`
   (`agents/yitro.md:307-308`); work always goes through a branch and a PR.
 - **There is no dry-run or approval mode.** No flag, environment variable, or
   setting in this repo makes yitro plan without acting, or ask before it
