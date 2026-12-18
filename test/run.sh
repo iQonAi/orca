@@ -2133,9 +2133,23 @@ IHL3="$INST_TMP/legacy3"
 mkdir -p "$IHL3/.config/orca" "$IHL3/.config/yitro"
 printf 'old\n' >"$IHL3/.config/orca/token"
 printf 'new\n' >"$IHL3/.config/yitro/token"
-YITRO_STYLE=claude HOME="$IHL3" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
+OUTL3="$(YITRO_STYLE=claude HOME="$IHL3" sh "$INSTALL_SH" </dev/null 2>&1)"
 wassert 'install: ~/.config/orca is not moved when ~/.config/yitro exists' \
   bash -c "grep -q old '$IHL3/.config/orca/token' && grep -q new '$IHL3/.config/yitro/token'"
+L3_NOTE="! not moved: $IHL3/.config/orca - yitro reads $IHL3/.config/yitro; move token and orca.env (as yitro.env) there yourself"
+printf '%s' "$OUTL3" | grep -qF "$L3_NOTE" && L3_SAID=1 || L3_SAID=0
+wassert 'install: a ~/.config/orca not moved because ~/.config/yitro exists is named' test "$L3_SAID" = 1
+
+IHL11="$INST_TMP/legacy11"
+mkdir -p "$IHL11/dotfiles/orca" "$IHL11/.config"
+printf 'ghp_x\n' >"$IHL11/dotfiles/orca/token"
+ln -s "$IHL11/dotfiles/orca" "$IHL11/.config/orca"
+OUTL11="$(YITRO_STYLE=agents HOME="$IHL11" sh "$INSTALL_SH" </dev/null 2>&1)"
+wassert 'install: a symlinked ~/.config/orca is not moved' \
+  bash -c "test -L '$IHL11/.config/orca' && grep -q ghp_x '$IHL11/dotfiles/orca/token'"
+L11_NOTE="! not moved: $IHL11/.config/orca - yitro reads $IHL11/.config/yitro; move token and orca.env (as yitro.env) there yourself"
+printf '%s' "$OUTL11" | grep -qF "$L11_NOTE" && L11_SAID=1 || L11_SAID=0
+wassert 'install: a symlinked ~/.config/orca that is not moved is named' test "$L11_SAID" = 1
 
 IHL10="$INST_TMP/legacy10"
 mkdir -p "$IHL10/.config/orca"

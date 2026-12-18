@@ -267,6 +267,7 @@ migrate_config() {
   fi
   if [ -L "$HOME/.config/orca" ] ||
     [ -e "$HOME/.config/yitro" ] || [ -L "$HOME/.config/yitro" ]; then
+    echo "    ! not moved: $HOME/.config/orca - yitro reads $HOME/.config/yitro; move token and orca.env (as yitro.env) there yourself"
     return 0
   fi
   mv "$HOME/.config/orca" "$HOME/.config/yitro"
