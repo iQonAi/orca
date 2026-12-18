@@ -2151,6 +2151,30 @@ L11_NOTE="! not moved: $IHL11/.config/orca - yitro reads $IHL11/.config/yitro; m
 printf '%s' "$OUTL11" | grep -qF "$L11_NOTE" && L11_SAID=1 || L11_SAID=0
 wassert 'install: a symlinked ~/.config/orca that is not moved is named' test "$L11_SAID" = 1
 
+if command -v git >/dev/null 2>&1; then
+  IHL12="$INST_TMP/legacy12"
+  mkdir -p "$IHL12/.config/orca"
+  printf 'tok\n' >"$IHL12/.config/orca/token"
+  printf 'X=1\n' >"$IHL12/.config/orca/orca.env"
+  git -C "$IHL12/.config" init -q
+  printf 'orca/token\norca/orca.env\n' >"$IHL12/.config/.gitignore"
+  OUTL12="$(YITRO_STYLE=claude HOME="$IHL12" sh "$INSTALL_SH" </dev/null 2>&1)"
+  for f in token yitro.env; do
+    printf '%s' "$OUTL12" | grep -qF "! $IHL12/.config/yitro/$f is in a git work tree and not ignored there; add it to that repository's .gitignore" && L12_SAID=1 || L12_SAID=0
+    wassert "install: a moved $f that the dotfiles repository no longer ignores is named" test "$L12_SAID" = 1
+  done
+  IHL13="$INST_TMP/legacy13"
+  mkdir -p "$IHL13/.config/orca"
+  printf 'tok\n' >"$IHL13/.config/orca/token"
+  git -C "$IHL13/.config" init -q
+  printf 'token\n' >"$IHL13/.config/.gitignore"
+  OUTL13="$(YITRO_STYLE=claude HOME="$IHL13" sh "$INSTALL_SH" </dev/null 2>&1)"
+  printf '%s' "$OUTL13" | grep -qF 'is in a git work tree and not ignored' && L13_SAID=1 || L13_SAID=0
+  wassert 'install: a moved token that is still ignored gets no git note' test "$L13_SAID" = 0
+else
+  printf 'skip: install: moved config inside a git work tree (git unavailable)\n'
+fi
+
 IHL10="$INST_TMP/legacy10"
 mkdir -p "$IHL10/.config/orca"
 printf 'screen-reader prefs\n' >"$IHL10/.config/orca/user-settings.conf"

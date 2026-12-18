@@ -276,6 +276,15 @@ migrate_config() {
     mv "$HOME/.config/yitro/orca.env" "$HOME/.config/yitro/yitro.env"
     echo "    moved: $HOME/.config/yitro/orca.env -> $HOME/.config/yitro/yitro.env"
   fi
+  command -v git >/dev/null 2>&1 || return 0
+  for f in token yitro.env; do
+    [ -e "$HOME/.config/yitro/$f" ] || continue
+    rc=0
+    git -C "$HOME/.config/yitro" check-ignore -q -- "$f" 2>/dev/null || rc=$?
+    if [ "$rc" = 1 ]; then
+      echo "    ! $HOME/.config/yitro/$f is in a git work tree and not ignored there; add it to that repository's .gitignore"
+    fi
+  done
 }
 
 install_claude() {
