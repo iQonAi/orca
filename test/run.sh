@@ -2082,6 +2082,31 @@ OUTL1B="$(YITRO_STYLE=claude HOME="$IHL1" sh "$INSTALL_SH" </dev/null 2>&1)"
 printf '%s' "$OUTL1B" | grep -qE 'installed:|backup:|retired:|unwired:' && L1_RERUN=1 || L1_RERUN=0
 wassert 'install: a rerun after an upgrade changes nothing' test "$L1_RERUN" = 0
 
+IHL8="$INST_TMP/legacy8"
+plant_old_orca "$IHL8"
+mkdir -p "$IHL8/dot"
+mv "$IHL8/.claude/settings.json" "$IHL8/dot/settings.json"
+ln -s ../dot/settings.json "$IHL8/.claude/settings.json"
+YITRO_STYLE=claude HOME="$IHL8" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
+RCL8=$?
+wassert 'install: an upgrade over a relative settings.json symlink exits 0' test "$RCL8" -eq 0
+wassert 'install: an upgrade over a relative settings.json symlink swaps the hook entry, the user entry kept' \
+  test "$(jq -c '[.hooks.SessionStart[].hooks[].command]' "$IHL8/.claude/settings.json" 2>/dev/null)" = '["~/.claude/hooks/mine.sh","~/.claude/hooks/yitro-start-watcher.sh"]'
+wassert 'install: an upgrade over a relative settings.json symlink keeps the other keys' \
+  test "$(jq -r .model "$IHL8/.claude/settings.json" 2>/dev/null)" = opus
+wassert 'install: an upgrade over a relative settings.json symlink installs the launcher' \
+  test -L "$IHL8/.local/bin/yitro"
+
+IHL9="$INST_TMP/legacy9"
+mkdir -p "$IHL9/.claude" "$IHL9/dot"
+printf '%s\n' '{"model":"opus"}' >"$IHL9/dot/settings.json"
+ln -s ../dot/settings.json "$IHL9/.claude/settings.json"
+YITRO_STYLE=claude HOME="$IHL9" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
+RCL9=$?
+wassert 'install: a relative settings.json symlink with no hook entry exits 0' test "$RCL9" -eq 0
+wassert 'install: a relative settings.json symlink with no hook entry gets the hook wired, the other keys kept' \
+  test "$(jq -c '[.model, (.hooks.SessionStart | length)]' "$IHL9/.claude/settings.json" 2>/dev/null)" = '["opus",1]'
+
 IHL2="$INST_TMP/legacy2"
 plant_old_orca "$IHL2"
 mkdir -p "$IHL2/.config/orca/sessions"

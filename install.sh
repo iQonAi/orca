@@ -335,8 +335,10 @@ wire_claude_hook() {
   # backup() moved it; work on a restored copy. A file we just created has
   # nothing worth backing up.
   if [ "$created" = 0 ] && [ -z "$SETTINGS_SAVED" ]; then
+    tmp=$(mktemp)
+    cp "$1" "$tmp"
     backup "$1"
-    cp "$BACKUP_DST" "$1"
+    mv "$tmp" "$1"
   fi
   tmp=$(mktemp)
   jq --argjson e "$entry" '.hooks.SessionStart = ((.hooks.SessionStart // []) + [$e])' "$1" >"$tmp"
@@ -492,8 +494,10 @@ unwire_claude_hook() {
     echo "    ok: no $2 SessionStart entry in $1"
   else
     if [ "$ACTION" = install ]; then
+      tmp=$(mktemp)
+      cp "$1" "$tmp"
       backup "$1"
-      cp "$BACKUP_DST" "$1"
+      mv "$tmp" "$1"
       SETTINGS_SAVED=1
     fi
     tmp=$(mktemp)
