@@ -1,10 +1,10 @@
 #!/bin/sh
 #
-# orca - launcher. Runs the preflight checks, exports the bot's GitHub
-# identity and execs `claude --agent orca`.
+# yitro - launcher. Runs the preflight checks, exports the bot's GitHub
+# identity and execs `claude --agent yitro`.
 #
-# Usage: orca [--check] [--repo owner/repo] [--identity <login>] [claude args...]
-#        orca init
+# Usage: yitro [--check] [--repo owner/repo] [--identity <login>] [claude args...]
+#        yitro init
 #   --check            run the checks, print the results, exit 0/1; launch
 #                      nothing, write nothing
 #   --repo owner/repo  check this repository instead of the one detected from
@@ -12,24 +12,28 @@
 #   --identity <login> run as this GitHub account: its token from gh's
 #                      stored accounts, else the bot token when it belongs
 #                      to <login>; ignore GH_TOKEN from the environment and
-#                      ORCA_GIT_NAME and ORCA_GIT_EMAIL from every source
+#                      YITRO_GIT_NAME and YITRO_GIT_EMAIL from every source
 #   --help             usage
-#   init               write .orca/project.json for this checkout and open a
-#                      PR with it; see orca_init below
+#   init               write .yitro/project.json for this checkout and open a
+#                      PR with it; see yitro_init below
 #   Anything else is passed through to claude.
 #
-# Orca acts as a GitHub account of its own. On success GH_TOKEN and the git
+# Yitro acts as a GitHub account of its own. On success GH_TOKEN and the git
 # author/committer identity are exported and claude replaces this process:
 # gh, git, the watcher and every worker inherit them. Every check runs before
 # the launch is decided, so one run names every failure; nothing else on the
 # machine changes account.
 #
 # Two optional env files hold variables such as LINEAR_API_KEY, GH_TOKEN and
-# ORCA_GIT_NAME / ORCA_GIT_EMAIL:
-#   project  <repo root>/.orca/orca.env, beside .orca/project.json, in the
+# YITRO_GIT_NAME / YITRO_GIT_EMAIL:
+#   project  <repo root>/.yitro/yitro.env, beside .yitro/project.json, in the
 #            checkout of the current directory; refused when git tracks it
-#   machine  ${XDG_CONFIG_HOME:-~/.config}/orca/orca.env (ORCA_ENV_FILE
+#   machine  ${XDG_CONFIG_HOME:-~/.config}/yitro/yitro.env (YITRO_ENV_FILE
 #            overrides)
+# Legacy names still work, each with a one-line notice on stderr: the project
+# file .orca/orca.env when .yitro/yitro.env is missing, the config directory
+# ~/.config/orca (its env file orca.env) when ~/.config/yitro is missing, and
+# an ORCA_* variable when its YITRO_* name is unset.
 # Both are held to the token file's mode rule. A missing file is skipped; a
 # dangling symlink or an unreadable file fails. Each line is KEY=value, taken
 # literally: no quotes, no expansion, never run as shell; one trailing CR is
@@ -40,21 +44,21 @@
 # started the launcher, the project file, the machine file, then the
 # defaults. For a key a file repeats, the first line wins, and an empty value
 # counts as unset, so the next source applies. The defaults are the token
-# in ${XDG_CONFIG_HOME:-~/.config}/orca/token (ORCA_TOKEN_FILE overrides),
+# in ${XDG_CONFIG_HOME:-~/.config}/yitro/token (YITRO_TOKEN_FILE overrides),
 # read only when no other source sets GH_TOKEN, and the identity derived from
 # the login: the login and its <id>+<login>@users.noreply.github.com address.
 # GIT_AUTHOR_* and GIT_COMMITTER_* always come from that resolved identity.
 # When GH_TOKEN comes from the environment, the launcher also asks gh for
 # the login of the bot token (the env files, then the token file) and prints
 # a warn: line when the two logins differ or no bot token is found.
-# --identity <login> skips GH_TOKEN from the environment, and ORCA_GIT_NAME
-# and ORCA_GIT_EMAIL from the environment and the env files, for that run.
+# --identity <login> skips GH_TOKEN from the environment, and YITRO_GIT_NAME
+# and YITRO_GIT_EMAIL from the environment and the env files, for that run.
 # Its token is gh's stored token for the account `gh auth status` lists
 # under <login> in any case, else the bot token (the env files, then the
 # token file); gh api user must name <login>, in any case. The git
 # author and committer are that login and its noreply address.
 # The values are exported just before claude replaces this process, never
-# put on a command line, and never printed; the launcher's own settings (ORCA_TOKEN_FILE, ORCA_STYLE,
+# put on a command line, and never printed; the launcher's own settings (YITRO_TOKEN_FILE, YITRO_STYLE,
 # ...) are read from the environment only.
 #
 # Checks, in order (each prints `ok:` or `fail:` with the reason):
@@ -74,35 +78,58 @@
 #                settings.json by the installer's own identity rule (an
 #                entry whose command is the hook path, in the ~ or the
 #                absolute spelling)
-#   6. instance  no live orca holds this repository's session record
+#   6. instance  no live yitro holds this repository's session record
 #
-# Session record: <config>/orca/sessions/<repo-slug> holds the pid of the
-# orca running for that repository. `exec` replaces this shell, so no EXIT
+# Session record: <config>/yitro/sessions/<repo-slug> holds the pid of the
+# yitro running for that repository. `exec` replaces this shell, so no EXIT
 # trap of its own can outlive the launch: a detached subshell polls the pid
 # instead and removes the record when it dies. A record naming a dead pid, or
-# a live pid whose command line is not an orca launch, is stale and never
+# a live pid whose command line is not a yitro launch, is stale and never
 # blocks a launch.
 
 set -u
 
-CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/orca"
-TOKEN_FILE="${ORCA_TOKEN_FILE:-$CONFIG_DIR/token}"
-ENV_FILE="${ORCA_ENV_FILE:-$CONFIG_DIR/orca.env}"
+# Reads a launcher setting from the environment: YITRO_<name>, else the
+# legacy ORCA_<name> with a notice on stderr.
+#   $1  the name after the prefix, such as TOKEN_FILE
+# Sets got to the value, empty when neither is set.
+setting() {
+  eval "got=\${YITRO_$1:-}"
+  if [ -z "$got" ]; then
+    eval "got=\${ORCA_$1:-}"
+    [ -z "$got" ] || echo "yitro: ORCA_$1 is deprecated; use YITRO_$1" >&2
+  fi
+}
+
+CONFIG_BASE="${XDG_CONFIG_HOME:-$HOME/.config}"
+CONFIG_DIR="$CONFIG_BASE/yitro"
+ENV_NAME=yitro.env
+if [ ! -e "$CONFIG_DIR" ] && [ -d "$CONFIG_BASE/orca" ]; then
+  CONFIG_DIR="$CONFIG_BASE/orca"
+  ENV_NAME=orca.env
+  echo "yitro: reading legacy $CONFIG_DIR; move it to $CONFIG_BASE/yitro" >&2
+fi
+setting TOKEN_FILE
+TOKEN_FILE="${got:-$CONFIG_DIR/token}"
+setting ENV_FILE
+ENV_FILE="${got:-$CONFIG_DIR/$ENV_NAME}"
 SESSIONS_DIR="$CONFIG_DIR/sessions"
 CH="${CLAUDE_HOME:-$HOME/.claude}"
 # as in install.sh: `/x/` names the same home as `/x`
 CH="${CH%"${CH##*[!/]}"}"
-BIN="${ORCA_BIN:-$HOME/.local/bin}"
-INIT_BRANCH=chore/orca-init
-PROJECT_FILE=.orca/project.json
+setting BIN
+BIN="${got:-$HOME/.local/bin}"
+INIT_BRANCH=chore/yitro-init
+PROJECT_FILE=.yitro/project.json
+LEGACY_PROJECT_FILE=.orca/project.json
 
 usage() {
   cat <<EOF
-usage: orca [--check] [--repo owner/repo] [--identity <login>] [claude args...]
-       orca init
+usage: yitro [--check] [--repo owner/repo] [--identity <login>] [claude args...]
+       yitro init
 
 Runs the preflight checks, exports the bot's GitHub identity and execs
-claude --agent orca. Every check runs before the launch is decided.
+claude --agent yitro. Every check runs before the launch is decided.
 
   --check            run the checks and exit: 0 when all pass, 1 otherwise;
                      launch nothing, write nothing
@@ -112,33 +139,33 @@ claude --agent orca. Every check runs before the launch is decided.
                      not matter. The token is gh's stored token for <login>
                      (gh auth login adds one), else the bot token from the
                      env files or the token file when it belongs to <login>.
-                     GH_TOKEN from the environment, and ORCA_GIT_NAME and
-                     ORCA_GIT_EMAIL from any source, are ignored: git
+                     GH_TOKEN from the environment, and YITRO_GIT_NAME and
+                     YITRO_GIT_EMAIL from any source, are ignored: git
                      commits as <login>
   --help             this text
 
 Anything else is passed through to claude.
 
-orca init asks for the project's values (name, tracker, GitHub repo, and the
+yitro init asks for the project's values (name, tracker, GitHub repo, and the
 Linear team and project for the linear tracker), proposing defaults from the
-origin remote, then commits .orca/project.json on a new branch
+origin remote, then commits .yitro/project.json on a new branch
 $INIT_BRANCH, made from origin's default branch in a worktree of its own,
 pushes it to origin and opens a PR against the default branch with gh. It
-never commits to the checked-out branch, and it refuses to run when the file
-or the branch already exists.
+never commits to the checked-out branch, and it refuses to run when the file,
+the legacy .orca/project.json or the branch already exists.
 
 Files
-  <repo root>/.orca/orca.env
+  <repo root>/.yitro/yitro.env
       optional project KEY=value lines exported to claude, mode 0600 or
       0400; refused when git tracks it
   $ENV_FILE
-      optional machine KEY=value lines, the same rules (ORCA_ENV_FILE
+      optional machine KEY=value lines, the same rules (YITRO_ENV_FILE
       overrides)
   $TOKEN_FILE
       the bot's token, mode 0600 or 0400, used when no GH_TOKEN is set in
-      the environment or an env file (ORCA_TOKEN_FILE overrides)
+      the environment or an env file (YITRO_TOKEN_FILE overrides)
   $SESSIONS_DIR/<repo-slug>
-      pid of the orca running for that repository
+      pid of the yitro running for that repository
 
 Precedence, highest first: the environment, the project env file, the
 machine env file, then the token file and the default identity. When
@@ -146,20 +173,25 @@ GH_TOKEN comes from the environment and its login is not the bot's, a warn:
 line names the login; --identity <bot login> then uses the bot's token.
 
 Environment
-  GH_TOKEN                       the bot's token; replaces the token file
-  ORCA_GIT_NAME, ORCA_GIT_EMAIL  git identity; default: the login, and
-                                 <id>+<login>@users.noreply.github.com
-  ORCA_STYLE                     claude or agents; skips install detection
-  CLAUDE_HOME, ORCA_BIN          where the install check looks
-                                 (~/.claude and ~/.local/bin)
+  GH_TOKEN                         the bot's token; replaces the token file
+  YITRO_GIT_NAME, YITRO_GIT_EMAIL  git identity; default: the login, and
+                                   <id>+<login>@users.noreply.github.com
+  YITRO_STYLE                      claude or agents; skips install detection
+  CLAUDE_HOME, YITRO_BIN           where the install check looks
+                                   (~/.claude and ~/.local/bin)
+
+Legacy names still work, each with a one-line notice: .orca/orca.env when
+.yitro/yitro.env is missing, ~/.config/orca when ~/.config/yitro is missing,
+and ORCA_<name> when YITRO_<name> is unset.
 EOF
 }
 
 # --- init --------------------------------------------------------------------
-# orca init: writes the project data file and opens a PR with it. Every
+# yitro init: writes the project data file and opens a PR with it. Every
 # refusal comes before the first question, and every answer is validated by
 # the reader before the user's repository is touched:
-#   - the file must not exist in the working tree, in HEAD or on origin's
+#   - the file, or the legacy one, must not exist in the working tree, in
+#     HEAD or on origin's
 #     default branch, and $INIT_BRANCH must exist neither locally nor on
 #     origin, so an earlier run or a hand-written file is never replaced and
 #     a second run never fails late at the push;
@@ -179,7 +211,7 @@ EOF
 # Answers come from stdin, one line each; an empty line keeps the proposal.
 # End of input before the last answer stops the run with nothing written.
 init_die() {
-  echo "orca init: $*" >&2
+  echo "yitro init: $*" >&2
   exit 1
 }
 # $1 the reader's name for the field, $2 the proposal; the answer in $ans
@@ -196,7 +228,7 @@ ask() {
   fi
   [ -n "$ans" ] || ans=$2
 }
-orca_init() {
+yitro_init() {
   [ $# -eq 0 ] || init_die "takes no arguments (got: $*)"
   for t in git gh jq; do
     command -v "$t" >/dev/null 2>&1 || init_die "$t not on PATH"
@@ -204,19 +236,23 @@ orca_init() {
   # The reader as installed (claude style, then agents style), else the one
   # beside this launcher in a checkout.
   reader=
-  for r in "$CH/scripts/orca-project.sh" "$BIN/orca-project" "${0%/*}/../scripts/orca-project.sh"; do
+  for r in "$CH/scripts/yitro-project.sh" "$BIN/yitro-project" "${0%/*}/../scripts/yitro-project.sh"; do
     if [ -f "$r" ]; then
       reader=$r
       break
     fi
   done
-  [ -n "$reader" ] || init_die "scripts/orca-project.sh not found under $CH/scripts or $BIN; run install.sh"
+  [ -n "$reader" ] || init_die "scripts/yitro-project.sh not found under $CH/scripts or $BIN; run install.sh"
   root=$(git rev-parse --show-toplevel 2>/dev/null) || root=
   [ -n "$root" ] || init_die "not inside a git repository"
-  if [ -e "$root/$PROJECT_FILE" ] || [ -L "$root/$PROJECT_FILE" ] ||
-    git -C "$root" cat-file -e "HEAD:$PROJECT_FILE" 2>/dev/null; then
-    init_die "$root/$PROJECT_FILE already exists; edit it on a branch instead"
-  fi
+  for f in "$PROJECT_FILE" "$LEGACY_PROJECT_FILE"; do
+    if [ -e "$root/$f" ] || [ -L "$root/$f" ] ||
+      git -C "$root" cat-file -e "HEAD:$f" 2>/dev/null; then
+      [ "$f" = "$PROJECT_FILE" ] ||
+        init_die "$root/$f already exists; move it to $PROJECT_FILE on a branch instead"
+      init_die "$root/$f already exists; edit it on a branch instead"
+    fi
+  done
   if git -C "$root" rev-parse -q --verify "refs/heads/$INIT_BRANCH" >/dev/null; then
     init_die "branch $INIT_BRANCH already exists; delete it or finish its PR first"
   fi
@@ -242,9 +278,11 @@ orca_init() {
     init_die "could not fetch $default from origin"
   base=$(git -C "$root" rev-parse -q --verify "refs/remotes/origin/$default^{commit}") ||
     init_die "origin/$default has no commit to branch from"
-  if git -C "$root" cat-file -e "$base:$PROJECT_FILE" 2>/dev/null; then
-    init_die "origin/$default already has $PROJECT_FILE; pull it instead"
-  fi
+  for f in "$PROJECT_FILE" "$LEGACY_PROJECT_FILE"; do
+    if git -C "$root" cat-file -e "$base:$f" 2>/dev/null; then
+      init_die "origin/$default already has $f; pull it instead"
+    fi
+  done
 
   echo "Project data for $root ($PROJECT_FILE). Press enter to keep a proposal."
   ask name "${origin_repo##*/}"
@@ -270,7 +308,7 @@ orca_init() {
 
   tmp=$(mktemp -d) || init_die "could not make a temp directory"
   check="$tmp/check"
-  if ! { mkdir -p "$check/.orca" && git init -q "$check" &&
+  if ! { mkdir -p "$check/.yitro" && git init -q "$check" &&
     printf '%s\n' "$json" >"$check/$PROJECT_FILE"; }; then
     init_die "could not write the candidate under $tmp"
   fi
@@ -279,7 +317,7 @@ orca_init() {
   for f in $fields; do
     if ! err=$(cd "$check" && sh "$reader" "$f" 2>&1 >/dev/null); then
       rm -rf "$tmp"
-      init_die "${err#orca-project.sh: "$check/$PROJECT_FILE": }; nothing written"
+      init_die "${err#yitro-project.sh: "$check/$PROJECT_FILE": }; nothing written"
     fi
   done
 
@@ -287,18 +325,18 @@ orca_init() {
   git -C "$root" worktree add -q -b "$INIT_BRANCH" "$wt" "$base" ||
     init_die "could not add a worktree on $INIT_BRANCH"
   left="the worktree $wt and the branch $INIT_BRANCH are left in place; clean up with: git worktree remove --force $wt && git branch -D $INIT_BRANCH"
-  if ! { mkdir -p "$wt/.orca" && cp "$check/$PROJECT_FILE" "$wt/$PROJECT_FILE"; }; then
+  if ! { mkdir -p "$wt/.yitro" && cp "$check/$PROJECT_FILE" "$wt/$PROJECT_FILE"; }; then
     init_die "could not write $PROJECT_FILE in $wt; $left"
   fi
   if ! { git -C "$wt" add -- "$PROJECT_FILE" &&
-    git -C "$wt" commit -q -m "chore: add the orca project data file" -- "$PROJECT_FILE"; }; then
+    git -C "$wt" commit -q -m "chore: add the yitro project data file" -- "$PROJECT_FILE"; }; then
     init_die "could not commit $PROJECT_FILE; $left"
   fi
   git -C "$wt" push -q origin "$INIT_BRANCH" ||
     init_die "could not push $INIT_BRANCH to origin; $left"
   url=$(cd "$wt" && gh pr create --repo "$origin_repo" --head "$INIT_BRANCH" --base "$default" \
-    --title "chore: add the orca project data file" \
-    --body "Adds \`$PROJECT_FILE\`, written by \`orca init\`. It holds no secrets.") ||
+    --title "chore: add the yitro project data file" \
+    --body "Adds \`$PROJECT_FILE\`, written by \`yitro init\`. It holds no secrets.") ||
     init_die "could not open the PR; $INIT_BRANCH is pushed. $left"
   echo "wrote $PROJECT_FILE on $INIT_BRANCH and opened $url"
   if git -C "$root" worktree remove "$wt"; then
@@ -309,7 +347,7 @@ orca_init() {
 }
 if [ "${1:-}" = init ]; then
   shift
-  orca_init "$@"
+  yitro_init "$@"
   exit 0
 fi
 
@@ -321,7 +359,7 @@ while [ $# -gt 0 ]; do
     --check) CHECK=1 ;;
     --repo)
       if [ $# -lt 2 ]; then
-        echo "orca: --repo needs owner/repo" >&2
+        echo "yitro: --repo needs owner/repo" >&2
         exit 2
       fi
       shift
@@ -330,7 +368,7 @@ while [ $# -gt 0 ]; do
     --repo=*) REPO=${1#--repo=} ;;
     --identity)
       if [ $# -lt 2 ] || [ -z "$2" ]; then
-        echo "orca: --identity needs a value: a GitHub login" >&2
+        echo "yitro: --identity needs a value: a GitHub login" >&2
         exit 2
       fi
       shift
@@ -339,7 +377,7 @@ while [ $# -gt 0 ]; do
     --identity=*)
       IDENTITY=${1#--identity=}
       if [ -z "$IDENTITY" ]; then
-        echo "orca: --identity needs a value: a GitHub login" >&2
+        echo "yitro: --identity needs a value: a GitHub login" >&2
         exit 2
       fi
       ;;
@@ -359,11 +397,11 @@ done
 case "$IDENTITY" in
   '') ;;
   bot)
-    echo "orca: --identity bot is removed; use --identity <login> with the bot's GitHub login" >&2
+    echo "yitro: --identity bot is removed; use --identity <login> with the bot's GitHub login" >&2
     exit 2
     ;;
   -* | *[!A-Za-z0-9-]*)
-    echo "orca: --identity takes a GitHub login: letters, digits and hyphens (got: $IDENTITY)" >&2
+    echo "yitro: --identity takes a GitHub login: letters, digits and hyphens (got: $IDENTITY)" >&2
     exit 2
     ;;
 esac
@@ -475,9 +513,15 @@ PROJECT_ENV=
 proj_lines=
 proj_root=$(git rev-parse --show-toplevel 2>/dev/null) || proj_root=
 if [ -n "$proj_root" ]; then
-  PROJECT_ENV="$proj_root/.orca/orca.env"
-  if git -C "$proj_root" ls-files --error-unmatch -- .orca/orca.env >/dev/null 2>&1; then
-    fail "env: $PROJECT_ENV is tracked by git, so the launcher will not read it; untrack it with: git rm --cached .orca/orca.env, and add .orca/orca.env to .gitignore"
+  env_rel=.yitro/yitro.env
+  if [ ! -e "$proj_root/$env_rel" ] && [ ! -L "$proj_root/$env_rel" ] &&
+    { [ -e "$proj_root/.orca/orca.env" ] || [ -L "$proj_root/.orca/orca.env" ]; }; then
+    env_rel=.orca/orca.env
+    echo "yitro: reading legacy $env_rel; move it to .yitro/yitro.env" >&2
+  fi
+  PROJECT_ENV="$proj_root/$env_rel"
+  if git -C "$proj_root" ls-files --error-unmatch -- "$env_rel" >/dev/null 2>&1; then
+    fail "env: $PROJECT_ENV is tracked by git, so the launcher will not read it; untrack it with: git rm --cached $env_rel, and add $env_rel to .gitignore"
   else
     load_env_file "$PROJECT_ENV"
     proj_lines=$file_lines
@@ -584,9 +628,9 @@ if [ -n "$login" ] && [ "$token_from" = "GH_TOKEN from the environment" ]; then
     case "$bot_login" in *[!A-Za-z0-9-]*) bot_login= ;; esac
   fi
   if [ -z "$bot_login" ]; then
-    echo "warn: GH_TOKEN from the environment runs as $login, and no bot token was found to compare it with; run orca --identity <bot login> to use the bot's token"
+    echo "warn: GH_TOKEN from the environment runs as $login, and no bot token was found to compare it with; run yitro --identity <bot login> to use the bot's token"
   elif [ "$bot_login" != "$login" ]; then
-    echo "warn: GH_TOKEN from the environment runs as $login, not the bot $bot_login; run orca --identity $bot_login to use the bot's token"
+    echo "warn: GH_TOKEN from the environment runs as $login, not the bot $bot_login; run yitro --identity $bot_login to use the bot's token"
   fi
 fi
 
@@ -641,13 +685,14 @@ if [ -n "$repo" ]; then
 fi
 
 # --- 5. install --------------------------------------------------------------
-style=${ORCA_STYLE:-}
+setting STYLE
+style=$got
 case "$style" in
   claude | agents) ;;
   *)
-    if [ -e "$CH/agents/orca.md" ] || [ -L "$CH/agents/orca.md" ]; then
+    if [ -e "$CH/agents/yitro.md" ] || [ -L "$CH/agents/yitro.md" ]; then
       style=claude
-    elif [ -e "$BIN/gh-watch" ] || [ -L "$BIN/gh-watch" ] || [ -e "$HOME/.config/orca/AGENTS.md" ]; then
+    elif [ -e "$BIN/gh-watch" ] || [ -L "$BIN/gh-watch" ] || [ -e "$HOME/.config/yitro/AGENTS.md" ]; then
       style=agents
     else
       style=
@@ -670,7 +715,7 @@ check_file() {
 case "$style" in
   claude)
     files_ok=1
-    for f in "$CH/agents/orca.md" "$CH/agents/orca-reviewer.md" "$CH/hooks/orca-start-watcher.sh" "$CH/scripts/gh-watch.sh" "$CH/scripts/orca-project.sh"; do
+    for f in "$CH/agents/yitro.md" "$CH/agents/yitro-reviewer.md" "$CH/hooks/yitro-start-watcher.sh" "$CH/scripts/gh-watch.sh" "$CH/scripts/yitro-project.sh"; do
       check_file "$f" || files_ok=0
     done
     if [ "$files_ok" = 1 ]; then
@@ -679,10 +724,10 @@ case "$style" in
     # Wired means an entry whose hooks[].command is the hook path, in either
     # spelling the installer knows (install.sh wire_claude_hook): the ~ form
     # it writes for the default home, and the absolute form.
-    hook_abs="$CH/hooks/orca-start-watcher.sh"
+    hook_abs="$CH/hooks/yitro-start-watcher.sh"
     if [ "$CH" = "$HOME/.claude" ]; then
       # shellcheck disable=SC2088
-      hook_tilde='~/.claude/hooks/orca-start-watcher.sh'
+      hook_tilde='~/.claude/hooks/yitro-start-watcher.sh'
     else
       hook_tilde=$hook_abs
     fi
@@ -696,14 +741,14 @@ case "$style" in
         "$CH/settings.json" >/dev/null 2>&1
       case $? in
         0) ok "install: SessionStart hook wired in $CH/settings.json" ;;
-        1) fail "install: no SessionStart hook for orca-start-watcher.sh in $CH/settings.json (run install.sh)" ;;
+        1) fail "install: no SessionStart hook for yitro-start-watcher.sh in $CH/settings.json (run install.sh)" ;;
         *) fail "install: $CH/settings.json is not valid JSON" ;;
       esac
     fi
     ;;
   agents)
     files_ok=1
-    for f in "$BIN/gh-watch" "$BIN/orca-project" "$HOME/.config/orca/AGENTS.md"; do
+    for f in "$BIN/gh-watch" "$BIN/yitro-project" "$HOME/.config/yitro/AGENTS.md"; do
       check_file "$f" || files_ok=0
     done
     if [ "$files_ok" = 1 ]; then
@@ -711,31 +756,32 @@ case "$style" in
     fi
     ;;
   *)
-    fail "install: no orca install found (neither $CH/agents/orca.md nor $BIN/gh-watch); run install.sh"
+    fail "install: no yitro install found (neither $CH/agents/yitro.md nor $BIN/gh-watch); run install.sh"
     ;;
 esac
 
 # --- 6. instance -------------------------------------------------------------
 # Same slug as the watcher's pidfile. A pid is an incumbent only if it is
-# alive AND its command line is an orca launch (pids get recycled), and it
-# is never this process (a recycled pid could be our own). An orca launch is
-# a `claude` command token with `--agent orca` or `--agent=orca` after it;
-# `vim orca` or `less notes/orca` at a recycled pid is not one.
-live_orca() {
+# alive AND its command line is a yitro launch (pids get recycled), and it
+# is never this process (a recycled pid could be our own). A yitro launch is
+# a `claude` command token with `--agent yitro` or `--agent=yitro` after it,
+# or the legacy `--agent orca`, so a session started before the rename still
+# counts; `vim yitro` or `less notes/yitro` at a recycled pid is not one.
+live_yitro() {
   case "$1" in '' | *[!0-9]*) return 1 ;; esac
   [ "$1" != "$$" ] || return 1
   kill -0 "$1" 2>/dev/null || return 1
   ps -ww -o args= -p "$1" 2>/dev/null |
-    grep -qE '(^|[[:space:]/])claude([[:space:]].*)?[[:space:]]--agent(=|[[:space:]]+)orca([[:space:]]|$)'
+    grep -qE '(^|[[:space:]/])claude([[:space:]].*)?[[:space:]]--agent(=|[[:space:]]+)(yitro|orca)([[:space:]]|$)'
 }
 record=
 if [ -n "$repo" ]; then
   record="$SESSIONS_DIR/$(printf '%s' "$repo" | tr -c 'A-Za-z0-9._-' '_')"
   incumbent=$(cat "$record" 2>/dev/null)
-  if live_orca "$incumbent"; then
-    fail "instance: orca already running for $repo (pid $incumbent)"
+  if live_yitro "$incumbent"; then
+    fail "instance: yitro already running for $repo (pid $incumbent)"
   else
-    ok "instance: no other orca running for $repo"
+    ok "instance: no other yitro running for $repo"
   fi
 else
   fail "instance: not checked (no repo)"
@@ -746,7 +792,7 @@ if [ "$FAILS" -gt 0 ]; then
   if [ "$CHECK" = 1 ]; then
     echo "$FAILS check(s) failed"
   else
-    echo "$FAILS check(s) failed; not launching orca"
+    echo "$FAILS check(s) failed; not launching yitro"
   fi
   exit 1
 fi
@@ -758,7 +804,7 @@ fi
 # --- launch ------------------------------------------------------------------
 mkdir -p "$SESSIONS_DIR" 2>/dev/null
 if ! printf '%s\n' "$$" >"$record" 2>/dev/null; then
-  echo "orca: could not write the session record $record" >&2
+  echo "yitro: could not write the session record $record" >&2
   exit 1
 fi
 # The janitor: detached from the terminal's stdio so a caller capturing our
@@ -772,13 +818,25 @@ fi
 
 git_name=
 git_email=
+# Resolves one git identity setting: YITRO_<name>, else the legacy
+# ORCA_<name>, from the environment, then the same two from the env files.
+#   $1  GIT_NAME or GIT_EMAIL
+# Sets got to the value, empty when no source sets it.
+git_setting() {
+  setting "$1"
+  [ -z "$got" ] || return 0
+  env_value "YITRO_$1" && return 0
+  if env_value "ORCA_$1"; then
+    echo "yitro: ORCA_$1 in $got_from is deprecated; use YITRO_$1" >&2
+  fi
+}
 if [ -n "$IDENTITY" ]; then
-  unset ORCA_GIT_NAME ORCA_GIT_EMAIL
+  unset YITRO_GIT_NAME YITRO_GIT_EMAIL ORCA_GIT_NAME ORCA_GIT_EMAIL
 else
-  git_name=${ORCA_GIT_NAME:-}
-  if [ -z "$git_name" ] && env_value ORCA_GIT_NAME; then git_name=$got; fi
-  git_email=${ORCA_GIT_EMAIL:-}
-  if [ -z "$git_email" ] && env_value ORCA_GIT_EMAIL; then git_email=$got; fi
+  git_setting GIT_NAME
+  git_name=$got
+  git_setting GIT_EMAIL
+  git_email=$got
 fi
 GH_TOKEN=$token
 GIT_AUTHOR_NAME=${git_name:-$login}
@@ -806,8 +864,8 @@ EOF
 # search for claude alone. The lines are moved into the positional
 # parameters ahead of the command, and the export loop reads only $1 and
 # $#, so a file key named like a launcher variable cannot change the loop:
-#   KEY=value... claude --agent orca <claude args>
-set -- claude --agent orca "$@"
+#   KEY=value... claude --agent yitro <claude args>
+set -- claude --agent yitro "$@"
 k=$#
 IFS=$NL
 set -f

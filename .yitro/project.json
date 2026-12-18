@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "name": "orca",
+  "name": "yitro",
   "tracker": "github",
   "github": {
-    "repo": "iQonAi/orca"
+    "repo": "iQonAi/yitro"
   }
 }

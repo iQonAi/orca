@@ -1161,7 +1161,7 @@ run_watch_seq 0 'CHANGE DETECTED' \
 # ---------------------------------------------------------------------------
 # gh-watch.sh — Linear mode
 #
-# The mode comes from .orca/project.json in the working directory, so these
+# The mode comes from .yitro/project.json in the working directory, so these
 # cases run the watcher from temp git repos that hold one. A stub `curl` on
 # PATH replaces the Linear API. It answers from CURL_STUB_SEQ the way the `gh`
 # stub answers from GH_STUB_SEQ (one line per call, the last line repeats,
@@ -1193,11 +1193,11 @@ STUB
 chmod +x "$LIN_BIN/curl"
 LIN_KEY='lin_api_TESTKEY_never_in_argv_7f3c'
 
-# lin_proj <dir> <json> — a git repo whose .orca/project.json is <json>.
+# lin_proj <dir> <json> — a git repo whose .yitro/project.json is <json>.
 lin_proj() {
-  mkdir -p "$1/.orca"
+  mkdir -p "$1/.yitro"
   git -C "$1" init -q
-  printf '%s\n' "$2" >"$1/.orca/project.json"
+  printf '%s\n' "$2" >"$1/.yitro/project.json"
 }
 LIN_DIR="$GH_TMP/lin-proj"
 lin_proj "$LIN_DIR" '{"version":1,"name":"Lin","tracker":"linear","github":{"repo":"octocat/lin"},"linear":{"team":"IQONAI","project":"Devbox"}}'
@@ -1410,6 +1410,28 @@ lin_proj "$LIN_BAD_DIR" '{"version":1,"name":"Bad","tracker":"linear","github":{
 run_lin 1 'could not read the tracker' \
   'gh-watch: linear: a project file without linear.team exits 1' \
   "$LIN_BAD_DIR" 'octocat/lin-bad' "$SEQ_LMIX" "$LIN_KEY"
+
+LIN_OLD_DIR="$GH_TMP/lin-old-proj"
+mkdir -p "$LIN_OLD_DIR/.orca"
+git -C "$LIN_OLD_DIR" init -q
+printf '%s\n' '{"version":1,"name":"Old","tracker":"linear","github":{"repo":"octocat/lin-old"},"linear":{"team":"IQONAI","project":"Devbox"}}' \
+  >"$LIN_OLD_DIR/.orca/project.json"
+lin_change old "$(lin_page "$(lin_issue IQONAI-28 Todo alice bug,p1 c1 2026-11-16T09:00:00.000Z)")"
+run_lin 0 'IQONAI-28 Todo|alice|c1|2026-11-16T09:00:00.000Z bug,p1' \
+  'gh-watch: linear: a legacy .orca/project.json alone still selects Linear mode' \
+  "$LIN_OLD_DIR" 'octocat/lin-old' "$REPLY" "$LIN_KEY"
+wassert 'gh-watch: a legacy .orca/project.json alone prints the move notice' \
+  bash -c '[[ "$1" == *"yitro: reading legacy .orca/project.json; move it to .yitro/project.json"* ]]' _ "$LIN_OUT"
+lin_proj "$LIN_OLD_DIR" '{"version":1,"name":"New","tracker":"github","github":{"repo":"octocat/lin-old"}}'
+SEQ_LOLD="$GH_TMP/seq-lin-old-gh"
+printf '%s\n' '7 2026-11-16T10:00:00Z' '7 2026-11-16T10:01:00Z' '7 2026-11-16T10:01:00Z' >"$SEQ_LOLD"
+LOLD_ARGV="$GH_TMP/lin-old.argv"
+run_lin 0 '7 2026-11-16T10:01:00Z' \
+  'gh-watch: .yitro/project.json wins over .orca/project.json (GitHub mode)' \
+  "$LIN_OLD_DIR" 'octocat/lin-old-both' "$GH_TMP/no-such-curl-seq" '' "$LOLD_ARGV" '' "$SEQ_LOLD"
+wassert 'gh-watch: with both project files the Linear API is never called' test ! -e "$LOLD_ARGV"
+wassert 'gh-watch: with both project files no notice is printed' \
+  bash -c '[[ "$1" != *"reading legacy"* ]]' _ "$LIN_OUT"
 
 # --ignore takes Linear identifiers beside numbers, and still refuses other
 # shapes.
@@ -2746,7 +2768,7 @@ fi
 chmod u+rwx "$IM10/.claude/agents"
 
 # ---------------------------------------------------------------------------
-# bin/orca — the launcher: preflight checks, identity export, single instance
+# bin/yitro — the launcher: preflight checks, identity export, single instance
 #
 # Hermetic. PATH is a shim directory holding only the system tools the
 # launcher uses plus a stub `gh` and a stub `claude`, so a tool can be made
@@ -2864,7 +2886,7 @@ cat >"$L_STUBS/claude" <<'STUB'
 #!/usr/bin/env bash
 # stands in for claude: prints what it was exec'd with, then exits - or, with
 # ORCA_STUB_HOLD set, stays alive that many seconds (TERM ends it) so the
-# session record can be observed while "orca" runs.
+# session record can be observed while "yitro" runs.
 printf 'stub claude argv:'
 printf ' [%s]' "$@"
 printf '\n'
@@ -2897,16 +2919,16 @@ mkdir -p "$L_NOCLAUDE"
 ln -s "$L_STUBS/gh" "$L_NOCLAUDE/gh"
 
 # a HOME with a claude-style install made by install.sh (launcher included,
-# in ORCA_BIN) and a 0600 token file
+# in YITRO_BIN) and a 0600 token file
 L_HOME="$L_TMP/home"
 L_OBIN="$L_TMP/obin"
-mkdir -p "$L_HOME/.config/orca"
-L_TOKEN="$L_HOME/.config/orca/token"
+mkdir -p "$L_HOME/.config/yitro"
+L_TOKEN="$L_HOME/.config/yitro/token"
 printf 'ghp_stubtoken\n' >"$L_TOKEN"
 chmod 600 "$L_TOKEN"
-ORCA_STYLE=claude HOME="$L_HOME" ORCA_BIN="$L_OBIN" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
-L_RECORD="$L_HOME/.config/orca/sessions/octocat_hello-world"
-L_PROJ_ENV="$(git -C "$REPO_SSH" rev-parse --show-toplevel)/.orca/orca.env"
+YITRO_STYLE=claude HOME="$L_HOME" YITRO_BIN="$L_OBIN" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
+L_RECORD="$L_HOME/.config/yitro/sessions/octocat_hello-world"
+L_PROJ_ENV="$(git -C "$REPO_SSH" rev-parse --show-toplevel)/.yitro/yitro.env"
 
 # run_orca <cwd> <argv...> — the launcher under the shim PATH with the temp
 # HOME and identity. ORCA_ENV (an array of VAR=value) adds or overrides
@@ -2915,7 +2937,7 @@ ORCA_ENV=()
 run_orca() {
   local cwd="$1"
   shift
-  ORCA_OUT="$(cd "$cwd" && env -i HOME="$L_HOME" XDG_CONFIG_HOME="$L_HOME/.config" ORCA_BIN="$L_OBIN" \
+  ORCA_OUT="$(cd "$cwd" && env -i HOME="$L_HOME" XDG_CONFIG_HOME="$L_HOME/.config" YITRO_BIN="$L_OBIN" \
     PATH="$L_PATH" ORCA_STUB_TOKEN=ghp_stubtoken ${ORCA_ENV[@]+"${ORCA_ENV[@]}"} \
     sh "$LAUNCHER" "$@" 2>&1)"
   ORCA_RC=$?
@@ -2968,7 +2990,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   orca_said 'launcher: --check reports the installed files' \
     "ok: install: claude style; playbook, reviewer agent, hook, watcher and project reader in place under $L_HOME/.claude"
   orca_said 'launcher: --check reports the wired hook' "ok: install: SessionStart hook wired in $L_HOME/.claude/settings.json"
-  orca_said 'launcher: --check reports no other instance' 'ok: instance: no other orca running for octocat/hello-world'
+  orca_said 'launcher: --check reports no other instance' 'ok: instance: no other yitro running for octocat/hello-world'
   orca_said 'launcher: --check says all checks passed' 'all checks passed'
   orca_not_said 'launcher: --check launches nothing' 'stub claude'
   wassert 'launcher: --check writes no session record' test ! -e "$L_RECORD"
@@ -2981,7 +3003,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   run_orca "$REPO_SSH" --check --repo octocat/elsewhere
   wassert 'launcher: --repo exits 0' test "$ORCA_RC" -eq 0
   orca_said 'launcher: --repo overrides the detected repo' 'ok: repo: octocat/elsewhere (orca-bot has admin access)'
-  orca_said 'launcher: --repo is the repo the instance check uses' 'ok: instance: no other orca running for octocat/elsewhere'
+  orca_said 'launcher: --repo is the repo the instance check uses' 'ok: instance: no other yitro running for octocat/elsewhere'
   run_orca "$REPO_SSH" --check --repo=octocat/elsewhere
   wassert 'launcher: --repo=owner/repo exits 0' test "$ORCA_RC" -eq 0
   orca_said 'launcher: --repo=owner/repo overrides the detected repo' 'ok: repo: octocat/elsewhere (orca-bot has admin access)'
@@ -2997,11 +3019,11 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   # 3. identity: the token file must exist, be non-empty and be mode 0600 -
   # a readable one is refused UNREAD (gh is never called with it) - and gh
   # must accept it
-  ORCA_ENV=(ORCA_TOKEN_FILE="$L_TMP/absent-token")
+  ORCA_ENV=(YITRO_TOKEN_FILE="$L_TMP/absent-token")
   run_orca "$REPO_SSH" --check
   wassert 'launcher: a missing token file fails --check' test "$ORCA_RC" -eq 1
   orca_said 'launcher: a missing token file is named with every place searched' \
-    "fail: token: no GH_TOKEN in the environment, $L_PROJ_ENV or $L_HOME/.config/orca/orca.env, and $L_TMP/absent-token is missing"
+    "fail: token: no GH_TOKEN in the environment, $L_PROJ_ENV or $L_HOME/.config/yitro/yitro.env, and $L_TMP/absent-token is missing"
   orca_said 'launcher: a missing token file says how to create it' "chmod 600 $L_TMP/absent-token"
   orca_said 'launcher: the identity check is reported as not run without a token' 'fail: identity: not checked (no usable token)'
   orca_said 'launcher: the install check still runs without a token' 'ok: install: claude style'
@@ -3010,7 +3032,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   chmod 644 "$L_TOK644"
   L_CALLS="$L_TMP/gh-calls"
   : >"$L_CALLS"
-  ORCA_ENV=(ORCA_TOKEN_FILE="$L_TOK644" ORCA_STUB_CALLS="$L_CALLS")
+  ORCA_ENV=(YITRO_TOKEN_FILE="$L_TOK644" ORCA_STUB_CALLS="$L_CALLS")
   run_orca "$REPO_SSH" --check
   wassert 'launcher: a 0644 token file fails --check' test "$ORCA_RC" -eq 1
   orca_said 'launcher: a 0644 token file is refused with its mode' "fail: token: $L_TOK644 is mode 644, not 0600"
@@ -3021,7 +3043,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   L_TOK400="$L_TMP/token-400"
   printf 'ghp_stubtoken\n' >"$L_TOK400"
   chmod 400 "$L_TOK400"
-  ORCA_ENV=(ORCA_TOKEN_FILE="$L_TOK400")
+  ORCA_ENV=(YITRO_TOKEN_FILE="$L_TOK400")
   run_orca "$REPO_SSH" --check
   wassert 'launcher: a 0400 token file passes --check' test "$ORCA_RC" -eq 0
   orca_said 'launcher: a 0400 token file is reported with its own mode' "ok: token: $L_TOK400 (mode 0400)"
@@ -3029,13 +3051,13 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   # a symlinked token file is judged by the file it points at
   L_TOKLINK="$L_TMP/token-link"
   ln -s "$L_TOKEN" "$L_TOKLINK"
-  ORCA_ENV=(ORCA_TOKEN_FILE="$L_TOKLINK")
+  ORCA_ENV=(YITRO_TOKEN_FILE="$L_TOKLINK")
   run_orca "$REPO_SSH" --check
   wassert 'launcher: a symlink to a 0600 token file passes --check' test "$ORCA_RC" -eq 0
   orca_said 'launcher: a symlink to a 0600 token file is reported with the target mode' "ok: token: $L_TOKLINK (mode 0600)"
   L_TOKLINK644="$L_TMP/token-link-644"
   ln -s "$L_TOK644" "$L_TOKLINK644"
-  ORCA_ENV=(ORCA_TOKEN_FILE="$L_TOKLINK644")
+  ORCA_ENV=(YITRO_TOKEN_FILE="$L_TOKLINK644")
   run_orca "$REPO_SSH" --check
   wassert 'launcher: a symlink to a 0644 token file fails --check' test "$ORCA_RC" -eq 1
   orca_said 'launcher: a symlink to a 0644 token file is refused with the target mode' \
@@ -3043,7 +3065,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   L_TOKEMPTY="$L_TMP/token-empty"
   : >"$L_TOKEMPTY"
   chmod 600 "$L_TOKEMPTY"
-  ORCA_ENV=(ORCA_TOKEN_FILE="$L_TOKEMPTY")
+  ORCA_ENV=(YITRO_TOKEN_FILE="$L_TOKEMPTY")
   run_orca "$REPO_SSH" --check
   wassert 'launcher: an empty token file fails --check' test "$ORCA_RC" -eq 1
   orca_said 'launcher: an empty token file is named' "fail: token: $L_TOKEMPTY is empty"
@@ -3118,14 +3140,14 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   # machine where a temp checkout vanished under the links), a missing file
   # is named, and the hook must be wired by the installer's own rule
   L_CH_DANGLING="$L_TMP/ch-dangling"
-  ORCA_STYLE=claude HOME="$L_HOME" CLAUDE_HOME="$L_CH_DANGLING" ORCA_BIN="$L_OBIN" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
-  rm -f "$L_CH_DANGLING/agents/orca.md"
-  ln -s /nonexistent-orca-checkout/agents/orca.md "$L_CH_DANGLING/agents/orca.md"
+  YITRO_STYLE=claude HOME="$L_HOME" CLAUDE_HOME="$L_CH_DANGLING" YITRO_BIN="$L_OBIN" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
+  rm -f "$L_CH_DANGLING/agents/yitro.md"
+  ln -s /nonexistent-yitro-checkout/agents/yitro.md "$L_CH_DANGLING/agents/yitro.md"
   ORCA_ENV=(CLAUDE_HOME="$L_CH_DANGLING")
   run_orca "$REPO_SSH" --check
   wassert 'launcher: a dangling installed symlink fails --check' test "$ORCA_RC" -eq 1
   orca_said 'launcher: a dangling installed symlink is named with its target' \
-    "fail: install: $L_CH_DANGLING/agents/orca.md is a dangling symlink to /nonexistent-orca-checkout/agents/orca.md"
+    "fail: install: $L_CH_DANGLING/agents/yitro.md is a dangling symlink to /nonexistent-yitro-checkout/agents/yitro.md"
   orca_said 'launcher: the hook wiring is still checked beside a dangling link' \
     "ok: install: SessionStart hook wired in $L_CH_DANGLING/settings.json"
   rm -f "$L_CH_DANGLING/scripts/gh-watch.sh"
@@ -3133,49 +3155,49 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   run_orca "$REPO_SSH" --check
   orca_said 'launcher: a missing installed file is named' "fail: install: $L_CH_DANGLING/scripts/gh-watch.sh is missing"
   L_CH_NOREVIEWER="$L_TMP/ch-noreviewer"
-  ORCA_STYLE=claude HOME="$L_HOME" CLAUDE_HOME="$L_CH_NOREVIEWER" ORCA_BIN="$L_OBIN" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
-  rm -f "$L_CH_NOREVIEWER/agents/orca-reviewer.md"
+  YITRO_STYLE=claude HOME="$L_HOME" CLAUDE_HOME="$L_CH_NOREVIEWER" YITRO_BIN="$L_OBIN" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
+  rm -f "$L_CH_NOREVIEWER/agents/yitro-reviewer.md"
   ORCA_ENV=(CLAUDE_HOME="$L_CH_NOREVIEWER")
   run_orca "$REPO_SSH" --check
   wassert 'launcher: a claude install without the reviewer agent fails --check' test "$ORCA_RC" -eq 1
   orca_said 'launcher: the missing reviewer agent is named' \
-    "fail: install: $L_CH_NOREVIEWER/agents/orca-reviewer.md is missing"
+    "fail: install: $L_CH_NOREVIEWER/agents/yitro-reviewer.md is missing"
   L_CH_NOHOOK="$L_TMP/ch-nohook"
-  ORCA_STYLE=claude HOME="$L_HOME" CLAUDE_HOME="$L_CH_NOHOOK" ORCA_BIN="$L_OBIN" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
+  YITRO_STYLE=claude HOME="$L_HOME" CLAUDE_HOME="$L_CH_NOHOOK" YITRO_BIN="$L_OBIN" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
   printf '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"mine.sh"}]}]}}\n' >"$L_CH_NOHOOK/settings.json"
   ORCA_ENV=(CLAUDE_HOME="$L_CH_NOHOOK")
   run_orca "$REPO_SSH" --check
   wassert 'launcher: a settings.json without the hook entry fails --check' test "$ORCA_RC" -eq 1
   orca_said 'launcher: the missing hook entry is named' \
-    "fail: install: no SessionStart hook for orca-start-watcher.sh in $L_CH_NOHOOK/settings.json"
+    "fail: install: no SessionStart hook for yitro-start-watcher.sh in $L_CH_NOHOOK/settings.json"
   orca_said 'launcher: the installed files pass beside the missing hook entry' \
     "ok: install: claude style; playbook, reviewer agent, hook, watcher and project reader in place under $L_CH_NOHOOK"
   # a hand-wired entry with extra keys still counts, as it does for install.sh
-  printf '{"hooks":{"SessionStart":[{"matcher":"","hooks":[{"type":"command","command":"%s/hooks/orca-start-watcher.sh","timeout":10}]}]}}\n' \
+  printf '{"hooks":{"SessionStart":[{"matcher":"","hooks":[{"type":"command","command":"%s/hooks/yitro-start-watcher.sh","timeout":10}]}]}}\n' \
     "$L_CH_NOHOOK" >"$L_CH_NOHOOK/settings.json"
   ORCA_ENV=(CLAUDE_HOME="$L_CH_NOHOOK")
   run_orca "$REPO_SSH" --check
   wassert 'launcher: a hand-wired hook entry with extra keys passes' test "$ORCA_RC" -eq 0
-  # the style is detected from what is installed; ORCA_STYLE overrides
+  # the style is detected from what is installed; YITRO_STYLE overrides
   L_HOME_EMPTY="$L_TMP/home-empty"
   mkdir -p "$L_HOME_EMPTY"
-  ORCA_ENV=(HOME="$L_HOME_EMPTY" XDG_CONFIG_HOME="$L_HOME_EMPTY/.config" ORCA_BIN="$L_HOME_EMPTY/bin" ORCA_TOKEN_FILE="$L_TOKEN")
+  ORCA_ENV=(HOME="$L_HOME_EMPTY" XDG_CONFIG_HOME="$L_HOME_EMPTY/.config" YITRO_BIN="$L_HOME_EMPTY/bin" YITRO_TOKEN_FILE="$L_TOKEN")
   run_orca "$REPO_SSH" --check
   wassert 'launcher: no install at all fails --check' test "$ORCA_RC" -eq 1
   orca_said 'launcher: no install at all names both places it looked' \
-    "fail: install: no orca install found (neither $L_HOME_EMPTY/.claude/agents/orca.md nor $L_HOME_EMPTY/bin/gh-watch); run install.sh"
+    "fail: install: no yitro install found (neither $L_HOME_EMPTY/.claude/agents/yitro.md nor $L_HOME_EMPTY/bin/gh-watch); run install.sh"
   L_HOME_AGENTS="$L_TMP/home-agents"
   L_OBIN_AGENTS="$L_TMP/obin-agents"
   mkdir -p "$L_HOME_AGENTS"
-  ORCA_STYLE=agents HOME="$L_HOME_AGENTS" ORCA_BIN="$L_OBIN_AGENTS" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
-  ORCA_ENV=(HOME="$L_HOME_AGENTS" XDG_CONFIG_HOME="$L_HOME_AGENTS/.config" ORCA_BIN="$L_OBIN_AGENTS" ORCA_TOKEN_FILE="$L_TOKEN")
+  YITRO_STYLE=agents HOME="$L_HOME_AGENTS" YITRO_BIN="$L_OBIN_AGENTS" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
+  ORCA_ENV=(HOME="$L_HOME_AGENTS" XDG_CONFIG_HOME="$L_HOME_AGENTS/.config" YITRO_BIN="$L_OBIN_AGENTS" YITRO_TOKEN_FILE="$L_TOKEN")
   run_orca "$REPO_SSH" --check
   wassert 'launcher: an agents-style install passes --check' test "$ORCA_RC" -eq 0
   orca_said 'launcher: the agents style is detected from its own files' 'ok: install: agents style; watcher, project reader and playbook in place'
-  ORCA_ENV=(ORCA_STYLE=agents)
+  ORCA_ENV=(YITRO_STYLE=agents)
   run_orca "$REPO_SSH" --check
-  wassert 'launcher: ORCA_STYLE overrides the detected style' test "$ORCA_RC" -eq 1
-  orca_said 'launcher: ORCA_STYLE=agents on a claude install names the missing agents files' \
+  wassert 'launcher: YITRO_STYLE overrides the detected style' test "$ORCA_RC" -eq 1
+  orca_said 'launcher: YITRO_STYLE=agents on a claude install names the missing agents files' \
     "fail: install: $L_OBIN/gh-watch is missing"
 
   # a launch: the checks print first, then claude is exec'd with the extra
@@ -3183,8 +3205,8 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   run_orca "$REPO_SSH" --resume abc123
   wassert 'launcher: a launch exits with the exec target status' test "$ORCA_RC" -eq 0
   orca_said 'launcher: a launch prints the check results first' 'ok: running as orca-bot'
-  orca_said 'launcher: a launch execs claude --agent orca with the extra arguments passed through' \
-    'stub claude argv: [--agent] [orca] [--resume] [abc123]'
+  orca_said 'launcher: a launch execs claude --agent yitro with the extra arguments passed through' \
+    'stub claude argv: [--agent] [yitro] [--resume] [abc123]'
   orca_said 'launcher: GH_TOKEN is exported from the token file' 'GH_TOKEN=ghp_stubtoken'
   orca_said 'launcher: the git author name defaults to the login' 'GIT_AUTHOR_NAME=orca-bot'
   orca_said 'launcher: the git author email defaults to the id+login noreply address' \
@@ -3193,23 +3215,23 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   orca_said 'launcher: the git committer email matches' 'GIT_COMMITTER_EMAIL=424242+orca-bot@users.noreply.github.com'
   wassert 'launcher: the session record is removed after claude exits' wait_record_gone
   run_orca "$REPO_SSH"
-  orca_said 'launcher: a launch with no extra arguments execs claude --agent orca alone' \
-    'stub claude argv: [--agent] [orca]'$'\n'
+  orca_said 'launcher: a launch with no extra arguments execs claude --agent yitro alone' \
+    'stub claude argv: [--agent] [yitro]'$'\n'
   wait_record_gone
   run_orca "$REPO_SSH" -- --check
   wassert 'launcher: -- ends the launcher options (exit 0)' test "$ORCA_RC" -eq 0
-  orca_said 'launcher: a --check after -- is passed through to claude' 'stub claude argv: [--agent] [orca] [--check]'
+  orca_said 'launcher: a --check after -- is passed through to claude' 'stub claude argv: [--agent] [yitro] [--check]'
   orca_not_said 'launcher: a --check after -- is not a check run' 'all checks passed'
   wait_record_gone
-  ORCA_ENV=(ORCA_GIT_NAME='Orca Bot' ORCA_GIT_EMAIL=orca@example.invalid)
+  ORCA_ENV=(YITRO_GIT_NAME='Yitro Bot' YITRO_GIT_EMAIL=yitro@example.invalid)
   run_orca "$REPO_SSH"
-  orca_said 'launcher: ORCA_GIT_NAME overrides the git name' 'GIT_COMMITTER_NAME=Orca Bot'
-  orca_said 'launcher: ORCA_GIT_EMAIL overrides the git email' 'GIT_AUTHOR_EMAIL=orca@example.invalid'
+  orca_said 'launcher: YITRO_GIT_NAME overrides the git name' 'GIT_COMMITTER_NAME=Yitro Bot'
+  orca_said 'launcher: YITRO_GIT_EMAIL overrides the git email' 'GIT_AUTHOR_EMAIL=yitro@example.invalid'
   wait_record_gone
   ORCA_ENV=(ORCA_STUB_PERM=read)
   run_orca "$REPO_SSH"
   wassert 'launcher: a failed check refuses the launch (exit 1)' test "$ORCA_RC" -eq 1
-  orca_said 'launcher: a refused launch says so' '1 check(s) failed; not launching orca'
+  orca_said 'launcher: a refused launch says so' '1 check(s) failed; not launching yitro'
   orca_not_said 'launcher: a refused launch execs nothing' 'stub claude'
   wassert 'launcher: a refused launch writes no session record' test ! -e "$L_RECORD"
 
@@ -3217,8 +3239,8 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   # literal KEY=value lines, and loses to a variable already set
   run_orca "$REPO_SSH" --check
   orca_said 'launcher: a missing env file is skipped with an ok line' \
-    "ok: env: $L_HOME/.config/orca/orca.env absent; skipped"
-  L_ENV="$L_HOME/.config/orca/orca.env"
+    "ok: env: $L_HOME/.config/yitro/yitro.env absent; skipped"
+  L_ENV="$L_HOME/.config/yitro/yitro.env"
   printf '%s\n' '# Linear' '' '   ' '  # ORCA_T_MISSING=commented' 'LINEAR_API_KEY=lin_secret' \
     'ORCA_T_EQ=a=b c' 'ORCA_T_SUB=$(mkdir '"$L_TMP"'/pwned)' >"$L_ENV"
   chmod 600 "$L_ENV"
@@ -3243,7 +3265,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   L_ENV644="$L_TMP/env-644"
   printf 'LINEAR_API_KEY=lin_secret\n' >"$L_ENV644"
   chmod 644 "$L_ENV644"
-  ORCA_ENV=(ORCA_ENV_FILE="$L_ENV644")
+  ORCA_ENV=(YITRO_ENV_FILE="$L_ENV644")
   run_orca "$REPO_SSH"
   wassert 'launcher: a 0644 env file refuses the launch' test "$ORCA_RC" -eq 1
   orca_said 'launcher: a 0644 env file is refused with its mode and the chmod hint' \
@@ -3252,7 +3274,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   L_ENVBAD="$L_TMP/env-bad"
   printf '%s\n' 'GOOD=1' '1BAD=lin_secret' 'export X=lin_secret' 'lin_secret' >"$L_ENVBAD"
   chmod 600 "$L_ENVBAD"
-  ORCA_ENV=(ORCA_ENV_FILE="$L_ENVBAD")
+  ORCA_ENV=(YITRO_ENV_FILE="$L_ENVBAD")
   run_orca "$REPO_SSH"
   wassert 'launcher: an invalid env file line refuses the launch' test "$ORCA_RC" -eq 1
   orca_said 'launcher: invalid env file lines are named by number' \
@@ -3263,10 +3285,10 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   L_ENVCR="$L_TMP/env-crlf"
   printf 'ORCA_T_CR=crlf\r\nORCA_T_LAST=last' >"$L_ENVCR"
   chmod 400 "$L_ENVCR"
-  ORCA_ENV=(ORCA_ENV_FILE="$L_ENVCR")
+  ORCA_ENV=(YITRO_ENV_FILE="$L_ENVCR")
   run_orca "$REPO_SSH" --check
   orca_said 'launcher: a 0400 env file passes with its own mode' "ok: env: $L_ENVCR (mode 0400)"
-  ORCA_ENV=(ORCA_ENV_FILE="$L_ENVCR" ORCA_STUB_SHOW='ORCA_T_CR ORCA_T_LAST')
+  ORCA_ENV=(YITRO_ENV_FILE="$L_ENVCR" ORCA_STUB_SHOW='ORCA_T_CR ORCA_T_LAST')
   run_orca "$REPO_SSH"
   orca_said 'launcher: a CRLF env file line is exported without the CR' 'ORCA_T_CR=crlf'$'\n'
   orca_said 'launcher: an env file last line with no newline is exported' 'ORCA_T_LAST=last'
@@ -3274,7 +3296,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   # a dangling symlink and an unreadable path both fail; neither is "absent"
   L_ENVDANGLE="$L_TMP/env-dangling"
   ln -s "$L_TMP/env-gone" "$L_ENVDANGLE"
-  ORCA_ENV=(ORCA_ENV_FILE="$L_ENVDANGLE")
+  ORCA_ENV=(YITRO_ENV_FILE="$L_ENVDANGLE")
   run_orca "$REPO_SSH" --check
   wassert 'launcher: a dangling env file symlink fails --check' test "$ORCA_RC" -eq 1
   orca_said 'launcher: a dangling env file symlink is named with its target' \
@@ -3282,7 +3304,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   L_ENVDIR="$L_TMP/env-dir"
   mkdir "$L_ENVDIR"
   chmod 700 "$L_ENVDIR"
-  ORCA_ENV=(ORCA_ENV_FILE="$L_ENVDIR")
+  ORCA_ENV=(YITRO_ENV_FILE="$L_ENVDIR")
   run_orca "$REPO_SSH" --check
   wassert 'launcher: an env file path that cannot be read fails --check' test "$ORCA_RC" -eq 1
   orca_said 'launcher: an env file path that cannot be read is named' "fail: env: $L_ENVDIR is not a readable file"
@@ -3292,7 +3314,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   printf '%s\n' mode=m_file repo=r_file token=t_file line=l_file key=k_file k=k2_file keep=kp_file \
     ORCA_T_DUP=first ORCA_T_DUP=second >"$L_ENVNAMES"
   chmod 600 "$L_ENVNAMES"
-  ORCA_ENV=(ORCA_ENV_FILE="$L_ENVNAMES" ORCA_STUB_SHOW='mode repo token line key k keep ORCA_T_DUP')
+  ORCA_ENV=(YITRO_ENV_FILE="$L_ENVNAMES" ORCA_STUB_SHOW='mode repo token line key k keep ORCA_T_DUP')
   run_orca "$REPO_SSH"
   orca_said 'launcher: an env file key named mode is exported' 'mode=m_file'
   orca_said 'launcher: an env file key named repo is exported' 'repo=r_file'
@@ -3310,7 +3332,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   printf '%s\n' 'RANDOM=n[$(mkdir '"$L_TMP"'/pwned-random)]' 'OPTIND=n[$(mkdir '"$L_TMP"'/pwned-optind)]' \
     'EXECIGNORE=*/claude' 'UID=1' 'PATH=/lin_secret' 'IFS=x' 'BASH_ENV=/lin_secret' 'GOOD=1' >"$L_ENVRES"
   chmod 600 "$L_ENVRES"
-  ORCA_ENV=(ORCA_ENV_FILE="$L_ENVRES")
+  ORCA_ENV=(YITRO_ENV_FILE="$L_ENVRES")
   run_orca "$REPO_SSH"
   wassert 'launcher: a reserved shell name refuses the launch' test "$ORCA_RC" -eq 1
   orca_said 'launcher: reserved shell names are named by line number' \
@@ -3323,12 +3345,12 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   L_ENVRK="$L_TMP/env-foo"
   printf '%s\n' FOO=hello >"$L_ENVRK"
   chmod 600 "$L_ENVRK"
-  ORCA_ENV=(ORCA_ENV_FILE="$L_ENVRK" ORCA_STUB_SHOW=FOO)
+  ORCA_ENV=(YITRO_ENV_FILE="$L_ENVRK" ORCA_STUB_SHOW=FOO)
   run_orca "$REPO_SSH" --foo=bar x=y
   wassert 'launcher: FOO=hello launches' test "$ORCA_RC" -eq 0
   orca_said 'launcher: FOO=hello reaches claude' 'FOO=hello'
   orca_said 'launcher: claude arguments containing = reach claude unchanged' \
-    'stub claude argv: [--agent] [orca] [--foo=bar] [x=y]'$'\n'
+    'stub claude argv: [--agent] [yitro] [--foo=bar] [x=y]'$'\n'
   wait_record_gone
   # file values never go on a command line: an env on PATH that logs its
   # arguments is never handed one
@@ -3338,13 +3360,13 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   chmod +x "$L_ENVSPY/env"
   : >"$L_TMP/envspy.log"
   printf '%s\n' LINEAR_API_KEY=lin_argv >"$L_ENVRK"
-  ORCA_ENV=(ORCA_ENV_FILE="$L_ENVRK" PATH="$L_ENVSPY:$L_PATH" ORCA_STUB_SHOW=LINEAR_API_KEY)
+  ORCA_ENV=(YITRO_ENV_FILE="$L_ENVRK" PATH="$L_ENVSPY:$L_PATH" ORCA_STUB_SHOW=LINEAR_API_KEY)
   run_orca "$REPO_SSH"
   orca_said 'launcher: a file value reaches claude through the environment' 'LINEAR_API_KEY=lin_argv'
   wassert 'launcher: a file value is never on a command line' bash -c "! grep -q lin_argv '$L_TMP/envspy.log'"
   wait_record_gone
 
-  # precedence: the environment, then the project file .orca/orca.env, then
+  # precedence: the environment, then the project file .yitro/yitro.env, then
   # the machine file, then the token file and the default identity
   run_orca "$REPO_SSH" --check
   orca_said 'launcher: a missing project env file is skipped with an ok line' "ok: env: $L_PROJ_ENV absent; skipped"
@@ -3354,7 +3376,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   run_orca "$L_NOGIT" --check
   orca_said 'launcher: outside a git checkout no project env file is read' 'ok: env: no git checkout here; no project env file'
   mkdir -p "${L_PROJ_ENV%/*}"
-  L_ENV="$L_HOME/.config/orca/orca.env"
+  L_ENV="$L_HOME/.config/yitro/yitro.env"
   printf '%s\n' LINEAR_API_KEY=lin_machine ORCA_T_MONLY=m_file >"$L_ENV"
   chmod 600 "$L_ENV"
   printf '%s\n' LINEAR_API_KEY=lin_project >"$L_PROJ_ENV"
@@ -3377,30 +3399,30 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   run_orca "$REPO_SSH" --check
   wassert 'launcher: a non-bot GH_TOKEN in the environment still passes --check' test "$ORCA_RC" -eq 0
   orca_said 'launcher: a non-bot GH_TOKEN in the environment is warned about' \
-    'warn: GH_TOKEN from the environment runs as human, not the bot orca-bot; run orca --identity orca-bot'
+    'warn: GH_TOKEN from the environment runs as human, not the bot orca-bot; run yitro --identity orca-bot'
   orca_not_said 'launcher: the warning never prints a token' 'ghp_human'
   ORCA_ENV=(GH_TOKEN=ghp_stubtoken)
   run_orca "$REPO_SSH" --check
   orca_said 'launcher: the bot GH_TOKEN in the environment is used' 'ok: token: GH_TOKEN from the environment'
   orca_not_said 'launcher: the bot GH_TOKEN in the environment is not warned about' 'warn:'
-  ORCA_ENV=(GH_TOKEN=ghp_human ORCA_STUB_TOKEN2=ghp_human ORCA_TOKEN_FILE="$L_TMP/absent-token")
+  ORCA_ENV=(GH_TOKEN=ghp_human ORCA_STUB_TOKEN2=ghp_human YITRO_TOKEN_FILE="$L_TMP/absent-token")
   run_orca "$REPO_SSH" --check
   orca_said 'launcher: a shell GH_TOKEN with no bot token to compare is warned about' \
-    'warn: GH_TOKEN from the environment runs as human, and no bot token was found to compare it with; run orca --identity <bot login>'
-  ORCA_ENV=(GH_TOKEN=ghp_human ORCA_STUB_TOKEN2=ghp_human ORCA_GIT_NAME='Shell Name' ORCA_GIT_EMAIL=shell@example.invalid
-    ORCA_STUB_SHOW='ORCA_GIT_NAME')
+    'warn: GH_TOKEN from the environment runs as human, and no bot token was found to compare it with; run yitro --identity <bot login>'
+  ORCA_ENV=(GH_TOKEN=ghp_human ORCA_STUB_TOKEN2=ghp_human YITRO_GIT_NAME='Shell Name' YITRO_GIT_EMAIL=shell@example.invalid
+    ORCA_STUB_SHOW='YITRO_GIT_NAME')
   run_orca "$REPO_SSH" --identity orca-bot
   wassert 'launcher: --identity with the token file login launches' test "$ORCA_RC" -eq 0
   orca_said 'launcher: --identity with the token file login skips the shell GH_TOKEN' 'GH_TOKEN=ghp_stubtoken'
   orca_said 'launcher: --identity with the token file login uses the token file' "ok: token: $L_TOKEN (mode 0600)"
   orca_said 'launcher: --identity with the token file login runs as that login' 'ok: running as orca-bot'
-  orca_said 'launcher: --identity skips the shell ORCA_GIT_NAME' 'GIT_AUTHOR_NAME=orca-bot'
-  orca_said 'launcher: --identity skips the shell ORCA_GIT_EMAIL' 'GIT_COMMITTER_EMAIL=424242+orca-bot@users.noreply.github.com'
-  orca_said 'launcher: --identity does not pass the shell ORCA_GIT_NAME on' 'ORCA_GIT_NAME=unset'
+  orca_said 'launcher: --identity skips the shell YITRO_GIT_NAME' 'GIT_AUTHOR_NAME=orca-bot'
+  orca_said 'launcher: --identity skips the shell YITRO_GIT_EMAIL' 'GIT_COMMITTER_EMAIL=424242+orca-bot@users.noreply.github.com'
+  orca_said 'launcher: --identity does not pass the shell YITRO_GIT_NAME on' 'YITRO_GIT_NAME=unset'
   orca_not_said 'launcher: --identity prints no warning' 'warn:'
   wait_record_gone
   ORCA_ENV=(GH_TOKEN=ghp_stubtoken ORCA_STUB_TOKEN2=ghp_human ORCA_STUB_ACCOUNTS='orca-bot=ghp_other human=ghp_human'
-    ORCA_GIT_NAME='Shell Name' ORCA_STUB_SHOW='ORCA_GIT_NAME')
+    YITRO_GIT_NAME='Shell Name' ORCA_STUB_SHOW='YITRO_GIT_NAME')
   run_orca "$REPO_SSH" --identity human
   wassert 'launcher: --identity with a login in gh accounts launches' test "$ORCA_RC" -eq 0
   orca_said 'launcher: --identity takes the token gh stores for the login' "ok: token: gh's stored token for human"
@@ -3419,17 +3441,17 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   orca_said 'launcher: --identity in another case finds the gh account' "ok: token: gh's stored token for human"
   orca_said 'launcher: --identity in another case for a gh account runs as it' 'ok: running as human'
   L_ENVGIT="$L_TMP/envgit"
-  printf '%s\n' 'ORCA_GIT_NAME=Bot Name' ORCA_GIT_EMAIL=bot@example.invalid >"$L_ENVGIT"
+  printf '%s\n' 'YITRO_GIT_NAME=Bot Name' YITRO_GIT_EMAIL=bot@example.invalid >"$L_ENVGIT"
   chmod 600 "$L_ENVGIT"
-  ORCA_ENV=(ORCA_ENV_FILE="$L_ENVGIT")
+  ORCA_ENV=(YITRO_ENV_FILE="$L_ENVGIT")
   run_orca "$REPO_SSH"
   orca_said 'launcher: without --identity an env file sets the git author' 'GIT_AUTHOR_NAME=Bot Name'
   wait_record_gone
-  ORCA_ENV=(ORCA_ENV_FILE="$L_ENVGIT" ORCA_STUB_TOKEN2=ghp_human ORCA_STUB_ACCOUNTS='human=ghp_human')
+  ORCA_ENV=(YITRO_ENV_FILE="$L_ENVGIT" ORCA_STUB_TOKEN2=ghp_human ORCA_STUB_ACCOUNTS='human=ghp_human')
   run_orca "$REPO_SSH" --identity human
   wassert 'launcher: --identity with git values in an env file launches' test "$ORCA_RC" -eq 0
-  orca_said 'launcher: --identity ignores the env file ORCA_GIT_NAME' 'GIT_AUTHOR_NAME=human'
-  orca_said 'launcher: --identity ignores the env file ORCA_GIT_EMAIL' 'GIT_COMMITTER_EMAIL=777+human@users.noreply.github.com'
+  orca_said 'launcher: --identity ignores the env file YITRO_GIT_NAME' 'GIT_AUTHOR_NAME=human'
+  orca_said 'launcher: --identity ignores the env file YITRO_GIT_EMAIL' 'GIT_COMMITTER_EMAIL=777+human@users.noreply.github.com'
   orca_not_said 'launcher: --identity never commits as the env file name' 'Bot Name'
   wait_record_gone
   ORCA_ENV=(ORCA_STUB_TOKEN2=ghp_human ORCA_STUB_ACCOUNTS='human=ghp_stubtoken')
@@ -3446,35 +3468,35 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   wassert 'launcher: --identity with an unknown login fails --check' test "$ORCA_RC" -eq 1
   orca_said 'launcher: --identity with an unknown login is named' 'fail: identity: no token for nobody; add it with: gh auth login'
   orca_not_said 'launcher: --identity with an unknown login does not run' 'ok: running as'
-  ORCA_ENV=(ORCA_TOKEN_FILE="$L_TMP/absent-token")
+  ORCA_ENV=(YITRO_TOKEN_FILE="$L_TMP/absent-token")
   run_orca "$REPO_SSH" --check --identity nobody
   orca_said 'launcher: --identity with no token anywhere is named' 'fail: identity: no token for nobody; add it with: gh auth login'
   orca_not_said 'launcher: --identity with no token anywhere does not ask for the token file' 'is missing'
   run_orca "$REPO_SSH" --check --identity bot
   wassert 'launcher: --identity bot exits 2' test "$ORCA_RC" -eq 2
-  orca_said 'launcher: --identity bot names the new form' 'orca: --identity bot is removed; use --identity <login>'
+  orca_said 'launcher: --identity bot names the new form' 'yitro: --identity bot is removed; use --identity <login>'
   orca_not_said 'launcher: --identity bot runs no check' 'ok: tools'
   run_orca "$REPO_SSH" --check --identity 'not_a/login'
   wassert 'launcher: --identity with invalid characters exits 2' test "$ORCA_RC" -eq 2
-  orca_said 'launcher: --identity with invalid characters is refused' 'orca: --identity takes a GitHub login'
+  orca_said 'launcher: --identity with invalid characters is refused' 'yitro: --identity takes a GitHub login'
   orca_not_said 'launcher: --identity with invalid characters runs no check' 'ok: tools'
   run_orca "$REPO_SSH" --check --identity=-x
   wassert 'launcher: --identity with a leading hyphen exits 2' test "$ORCA_RC" -eq 2
   run_orca "$REPO_SSH" --identity
   wassert 'launcher: --identity with no value exits 2' test "$ORCA_RC" -eq 2
-  orca_said 'launcher: --identity with no value is refused' 'orca: --identity needs a value'
+  orca_said 'launcher: --identity with no value is refused' 'yitro: --identity needs a value'
   run_orca "$REPO_SSH" --check --identity=
   wassert 'launcher: --identity= with an empty value exits 2' test "$ORCA_RC" -eq 2
-  orca_said 'launcher: --identity= with an empty value is refused' 'orca: --identity needs a value'
+  orca_said 'launcher: --identity= with an empty value is refused' 'yitro: --identity needs a value'
   orca_not_said 'launcher: --identity= with an empty value runs no check' 'ok: tools'
   run_orca "$REPO_SSH" --check --identity ''
   wassert 'launcher: --identity with an empty argument exits 2' test "$ORCA_RC" -eq 2
-  orca_said 'launcher: --identity with an empty argument is refused' 'orca: --identity needs a value'
+  orca_said 'launcher: --identity with an empty argument is refused' 'yitro: --identity needs a value'
 
   # a GH_TOKEN in an env file replaces the token file, which is then not
   # needed; the stub accepts only the token it is told to expect
   printf '%s\n' GH_TOKEN=ghp_machine >"$L_ENV"
-  ORCA_ENV=(ORCA_TOKEN_FILE="$L_TMP/absent-token" ORCA_STUB_TOKEN=ghp_machine)
+  ORCA_ENV=(YITRO_TOKEN_FILE="$L_TMP/absent-token" ORCA_STUB_TOKEN=ghp_machine)
   run_orca "$REPO_SSH" --check
   wassert 'launcher: a machine env file GH_TOKEN passes --check without a token file' test "$ORCA_RC" -eq 0
   orca_said 'launcher: a machine env file GH_TOKEN is named as the token source' "ok: token: GH_TOKEN from $L_ENV"
@@ -3502,37 +3524,37 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   orca_said 'launcher: an empty env file GH_TOKEN falls back to the token file' 'GH_TOKEN=ghp_stubtoken'
   wait_record_gone
   # an empty project value does not hide a real machine value
-  printf '%s\n' GH_TOKEN= ORCA_GIT_NAME= ORCA_GIT_EMAIL= LINEAR_API_KEY= >"$L_PROJ_ENV"
-  printf '%s\n' GH_TOKEN=ghp_machine 'ORCA_GIT_NAME=Machine Bot' ORCA_GIT_EMAIL=machine@example.invalid \
+  printf '%s\n' GH_TOKEN= YITRO_GIT_NAME= YITRO_GIT_EMAIL= LINEAR_API_KEY= >"$L_PROJ_ENV"
+  printf '%s\n' GH_TOKEN=ghp_machine 'YITRO_GIT_NAME=Machine Bot' YITRO_GIT_EMAIL=machine@example.invalid \
     LINEAR_API_KEY=lin_machine >"$L_ENV"
-  ORCA_ENV=(ORCA_TOKEN_FILE="$L_TMP/absent-token" ORCA_STUB_TOKEN=ghp_machine ORCA_STUB_SHOW=LINEAR_API_KEY)
+  ORCA_ENV=(YITRO_TOKEN_FILE="$L_TMP/absent-token" ORCA_STUB_TOKEN=ghp_machine ORCA_STUB_SHOW=LINEAR_API_KEY)
   run_orca "$REPO_SSH"
   wassert 'launcher: an empty project GH_TOKEN over a machine GH_TOKEN launches' test "$ORCA_RC" -eq 0
   orca_said 'launcher: an empty project GH_TOKEN leaves the machine GH_TOKEN' 'GH_TOKEN=ghp_machine'
-  orca_said 'launcher: an empty project ORCA_GIT_NAME leaves the machine name' 'GIT_AUTHOR_NAME=Machine Bot'
-  orca_said 'launcher: an empty project ORCA_GIT_EMAIL leaves the machine email' 'GIT_COMMITTER_EMAIL=machine@example.invalid'
+  orca_said 'launcher: an empty project YITRO_GIT_NAME leaves the machine name' 'GIT_AUTHOR_NAME=Machine Bot'
+  orca_said 'launcher: an empty project YITRO_GIT_EMAIL leaves the machine email' 'GIT_COMMITTER_EMAIL=machine@example.invalid'
   orca_said 'launcher: an empty project value leaves any machine value' 'LINEAR_API_KEY=lin_machine'
   wait_record_gone
-  # the git identity: ORCA_GIT_NAME / ORCA_GIT_EMAIL in a file replace the
+  # the git identity: YITRO_GIT_NAME / YITRO_GIT_EMAIL in a file replace the
   # default, the project file first, and the environment wins over both
-  printf '%s\n' 'ORCA_GIT_NAME=Machine Bot' ORCA_GIT_EMAIL=machine@example.invalid >"$L_ENV"
-  printf '%s\n' 'ORCA_GIT_NAME=Project Bot' >"$L_PROJ_ENV"
+  printf '%s\n' 'YITRO_GIT_NAME=Machine Bot' YITRO_GIT_EMAIL=machine@example.invalid >"$L_ENV"
+  printf '%s\n' 'YITRO_GIT_NAME=Project Bot' >"$L_PROJ_ENV"
   run_orca "$REPO_SSH"
-  orca_said 'launcher: a project env file ORCA_GIT_NAME replaces the default author name' 'GIT_AUTHOR_NAME=Project Bot'
-  orca_said 'launcher: a project env file ORCA_GIT_NAME sets the committer name' 'GIT_COMMITTER_NAME=Project Bot'
-  orca_said 'launcher: a machine env file ORCA_GIT_EMAIL replaces the default email' 'GIT_AUTHOR_EMAIL=machine@example.invalid'
-  orca_said 'launcher: a machine env file ORCA_GIT_EMAIL sets the committer email' 'GIT_COMMITTER_EMAIL=machine@example.invalid'
+  orca_said 'launcher: a project env file YITRO_GIT_NAME replaces the default author name' 'GIT_AUTHOR_NAME=Project Bot'
+  orca_said 'launcher: a project env file YITRO_GIT_NAME sets the committer name' 'GIT_COMMITTER_NAME=Project Bot'
+  orca_said 'launcher: a machine env file YITRO_GIT_EMAIL replaces the default email' 'GIT_AUTHOR_EMAIL=machine@example.invalid'
+  orca_said 'launcher: a machine env file YITRO_GIT_EMAIL sets the committer email' 'GIT_COMMITTER_EMAIL=machine@example.invalid'
   wait_record_gone
-  ORCA_ENV=(ORCA_GIT_NAME='Shell Bot')
+  ORCA_ENV=(YITRO_GIT_NAME='Shell Bot')
   run_orca "$REPO_SSH"
-  orca_said 'launcher: ORCA_GIT_NAME in the environment wins over the env files' 'GIT_AUTHOR_NAME=Shell Bot'
+  orca_said 'launcher: YITRO_GIT_NAME in the environment wins over the env files' 'GIT_AUTHOR_NAME=Shell Bot'
   wait_record_gone
   rm -f "$L_ENV"
   # no GH_TOKEN anywhere: the failure names every place searched
-  ORCA_ENV=(ORCA_TOKEN_FILE="$L_TMP/absent-token")
+  ORCA_ENV=(YITRO_TOKEN_FILE="$L_TMP/absent-token")
   run_orca "$L_NOGIT" --check
   orca_said 'launcher: no token anywhere outside a checkout names the places searched' \
-    "fail: token: no GH_TOKEN in the environment or $L_HOME/.config/orca/orca.env, and $L_TMP/absent-token is missing"
+    "fail: token: no GH_TOKEN in the environment or $L_HOME/.config/yitro/yitro.env, and $L_TMP/absent-token is missing"
   # a project env file group or other can read is refused unread, like the
   # machine file: its GH_TOKEN is not used and nothing launches
   printf '%s\n' GH_TOKEN=ghp_project LINEAR_API_KEY=lin_secret >"$L_PROJ_ENV"
@@ -3549,24 +3571,24 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   L_TRACKED="$L_TMP/tracked"
   git init -q "$L_TRACKED"
   git -C "$L_TRACKED" remote add origin 'git@github.com:octocat/hello-world.git'
-  mkdir -p "$L_TRACKED/.orca"
-  printf '%s\n' GH_TOKEN=ghp_tracked LINEAR_API_KEY=lin_secret >"$L_TRACKED/.orca/orca.env"
-  chmod 600 "$L_TRACKED/.orca/orca.env"
-  git -C "$L_TRACKED" add .orca/orca.env
+  mkdir -p "$L_TRACKED/.yitro"
+  printf '%s\n' GH_TOKEN=ghp_tracked LINEAR_API_KEY=lin_secret >"$L_TRACKED/.yitro/yitro.env"
+  chmod 600 "$L_TRACKED/.yitro/yitro.env"
+  git -C "$L_TRACKED" add .yitro/yitro.env
   git -C "$L_TRACKED" -c user.name=t -c user.email=t@example.invalid commit -q -m env
-  L_TRACKED_ENV="$(git -C "$L_TRACKED" rev-parse --show-toplevel)/.orca/orca.env"
+  L_TRACKED_ENV="$(git -C "$L_TRACKED" rev-parse --show-toplevel)/.yitro/yitro.env"
   run_orca "$L_TRACKED" --check
   wassert 'launcher: a tracked project env file fails --check' test "$ORCA_RC" -eq 1
   orca_said 'launcher: a tracked project env file is named with how to untrack it' \
-    "fail: env: $L_TRACKED_ENV is tracked by git, so the launcher will not read it; untrack it with: git rm --cached .orca/orca.env"
+    "fail: env: $L_TRACKED_ENV is tracked by git, so the launcher will not read it; untrack it with: git rm --cached .yitro/yitro.env"
   orca_said 'launcher: a tracked project env file GH_TOKEN is not used' "ok: token: $L_TOKEN (mode 0600)"
   orca_not_said 'launcher: a tracked project env file value is never printed' 'lin_secret'
 
-  # 6. instance: a running orca holds the record with its pid; a second
+  # 6. instance: a running yitro holds the record with its pid; a second
   # launch for the same repo is refused naming it, another repo is not, and
   # the record goes when the first exits. exec keeps the pid: the
   # backgrounded subshell IS the launcher IS the stub claude.
-  (cd "$REPO_SSH" && exec env -i HOME="$L_HOME" XDG_CONFIG_HOME="$L_HOME/.config" ORCA_BIN="$L_OBIN" PATH="$L_PATH" \
+  (cd "$REPO_SSH" && exec env -i HOME="$L_HOME" XDG_CONFIG_HOME="$L_HOME/.config" YITRO_BIN="$L_OBIN" PATH="$L_PATH" \
     ORCA_STUB_TOKEN=ghp_stubtoken ORCA_STUB_HOLD=60 sh "$LAUNCHER") >"$L_TMP/held.out" 2>&1 &
   L_HELD=$!
   disown "$L_HELD" 2>/dev/null || true
@@ -3575,65 +3597,74 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
     [ "$(cat "$L_RECORD" 2>/dev/null)" = "$L_HELD" ] && break
     sleep 0.25
   done
-  wassert 'launcher: a running orca holds the session record with its pid' \
+  wassert 'launcher: a running yitro holds the session record with its pid' \
     test "$(cat "$L_RECORD" 2>/dev/null)" = "$L_HELD"
   run_orca "$REPO_SSH"
   wassert 'launcher: a second launch for the same repo is refused (exit 1)' test "$ORCA_RC" -eq 1
   orca_said 'launcher: the refusal names the running pid' \
-    "fail: instance: orca already running for octocat/hello-world (pid $L_HELD)"
+    "fail: instance: yitro already running for octocat/hello-world (pid $L_HELD)"
   orca_not_said 'launcher: the refused second launch execs nothing' 'stub claude'
   wassert 'launcher: the refused second launch leaves the first record intact' \
     test "$(cat "$L_RECORD" 2>/dev/null)" = "$L_HELD"
-  wassert 'launcher: the refused second launch leaves the first orca running' kill -0 "$L_HELD"
+  wassert 'launcher: the refused second launch leaves the first yitro running' kill -0 "$L_HELD"
   run_orca "$REPO_SSH" --check --repo octocat/elsewhere
-  wassert 'launcher: another repo is not blocked by the running orca' test "$ORCA_RC" -eq 0
+  wassert 'launcher: another repo is not blocked by the running yitro' test "$ORCA_RC" -eq 0
   kill -TERM "$L_HELD" 2>/dev/null
-  wassert 'launcher: the record is removed when the running orca exits' wait_record_gone
-  # a stale record never blocks: a dead pid, or a live pid that is not an orca
+  wassert 'launcher: the record is removed when the running yitro exits' wait_record_gone
+  # a stale record never blocks: a dead pid, or a live pid that is not a yitro
   mkdir -p "$(dirname "$L_RECORD")"
   printf '%s\n' "$DEAD_PID" >"$L_RECORD"
   run_orca "$REPO_SSH" --check
   wassert 'launcher: a stale record (dead pid) does not block' test "$ORCA_RC" -eq 0
-  orca_said 'launcher: a stale record reports no other instance' 'ok: instance: no other orca running for octocat/hello-world'
+  orca_said 'launcher: a stale record reports no other instance' 'ok: instance: no other yitro running for octocat/hello-world'
   sleep 300 &
   L_IMPOSTOR=$!
   disown "$L_IMPOSTOR" 2>/dev/null || true
   printf '%s\n' "$L_IMPOSTOR" >"$L_RECORD"
   run_orca "$REPO_SSH" --check
-  wassert 'launcher: a record naming a live pid that is not an orca does not block' test "$ORCA_RC" -eq 0
+  wassert 'launcher: a record naming a live pid that is not a yitro does not block' test "$ORCA_RC" -eq 0
   kill -9 "$L_IMPOSTOR" 2>/dev/null
-  # a live pid whose argv merely contains the word orca (a recycled pid now
-  # running `less notes/orca`) is not an orca launch either
-  bash -c 'exec -a "less notes/orca" sleep 300' &
+  # a live pid whose argv merely contains the word yitro (a recycled pid now
+  # running `less notes/yitro`) is not a yitro launch either
+  bash -c 'exec -a "less notes/yitro" sleep 300' &
   L_LOOKALIKE=$!
   disown "$L_LOOKALIKE" 2>/dev/null || true
-  wassert 'launcher: the lookalike process really has orca in its argv' \
-    bash -c "ps -ww -o args= -p $L_LOOKALIKE | grep -qE '(^|[[:space:]/])orca([[:space:]]|$)'"
+  wassert 'launcher: the lookalike process really has yitro in its argv' \
+    bash -c "ps -ww -o args= -p $L_LOOKALIKE | grep -qE '(^|[[:space:]/])yitro([[:space:]]|$)'"
   printf '%s\n' "$L_LOOKALIKE" >"$L_RECORD"
   run_orca "$REPO_SSH" --check
-  wassert 'launcher: a record naming a live pid with orca in its argv but no claude --agent orca does not block' \
+  wassert 'launcher: a record naming a live pid with yitro in its argv but no claude --agent yitro does not block' \
     test "$ORCA_RC" -eq 0
-  orca_said 'launcher: the lookalike record reports no other instance' 'ok: instance: no other orca running for octocat/hello-world'
+  orca_said 'launcher: the lookalike record reports no other instance' 'ok: instance: no other yitro running for octocat/hello-world'
   kill -9 "$L_LOOKALIKE" 2>/dev/null
+  bash -c 'exec -a "claude --agent orca" sleep 300' &
+  L_LEGACY=$!
+  disown "$L_LEGACY" 2>/dev/null || true
+  printf '%s\n' "$L_LEGACY" >"$L_RECORD"
+  run_orca "$REPO_SSH" --check
+  wassert 'launcher: a record naming a live claude --agent orca blocks' test "$ORCA_RC" -eq 1
+  orca_said 'launcher: the legacy session is named as the running yitro' \
+    "fail: instance: yitro already running for octocat/hello-world (pid $L_LEGACY)"
+  kill -9 "$L_LEGACY" 2>/dev/null
   printf '%s\n' "$DEAD_PID" >"$L_RECORD"
   run_orca "$REPO_SSH"
   wassert 'launcher: a launch over a stale record proceeds' test "$ORCA_RC" -eq 0
-  orca_said 'launcher: a launch over a stale record execs claude' 'stub claude argv: [--agent] [orca]'
+  orca_said 'launcher: a launch over a stale record execs claude' 'stub claude argv: [--agent] [yitro]'
   wassert 'launcher: the record written over a stale one is removed after exit' wait_record_gone
 
   # XDG_CONFIG_HOME elsewhere: the token is read from there, --check creates
   # nothing there, and a launch writes its record there and not under HOME
   L_XDG="$L_TMP/xdg"
-  mkdir -p "$L_XDG/orca"
-  printf 'ghp_stubtoken\n' >"$L_XDG/orca/token"
-  chmod 600 "$L_XDG/orca/token"
+  mkdir -p "$L_XDG/yitro"
+  printf 'ghp_stubtoken\n' >"$L_XDG/yitro/token"
+  chmod 600 "$L_XDG/yitro/token"
   ORCA_ENV=(XDG_CONFIG_HOME="$L_XDG")
   run_orca "$REPO_SSH" --check
   wassert 'launcher: XDG_CONFIG_HOME elsewhere passes --check with the token there' test "$ORCA_RC" -eq 0
-  orca_said 'launcher: XDG_CONFIG_HOME elsewhere reads the token from there' "ok: token: $L_XDG/orca/token (mode 0600)"
-  wassert 'launcher: --check under XDG_CONFIG_HOME elsewhere creates nothing there' test ! -e "$L_XDG/orca/sessions"
-  L_XDG_RECORD="$L_XDG/orca/sessions/octocat_hello-world"
-  (cd "$REPO_SSH" && exec env -i HOME="$L_HOME" XDG_CONFIG_HOME="$L_XDG" ORCA_BIN="$L_OBIN" PATH="$L_PATH" \
+  orca_said 'launcher: XDG_CONFIG_HOME elsewhere reads the token from there' "ok: token: $L_XDG/yitro/token (mode 0600)"
+  wassert 'launcher: --check under XDG_CONFIG_HOME elsewhere creates nothing there' test ! -e "$L_XDG/yitro/sessions"
+  L_XDG_RECORD="$L_XDG/yitro/sessions/octocat_hello-world"
+  (cd "$REPO_SSH" && exec env -i HOME="$L_HOME" XDG_CONFIG_HOME="$L_XDG" YITRO_BIN="$L_OBIN" PATH="$L_PATH" \
     ORCA_STUB_TOKEN=ghp_stubtoken ORCA_STUB_HOLD=60 sh "$LAUNCHER") >"$L_TMP/held-xdg.out" 2>&1 &
   L_HELD_XDG=$!
   disown "$L_HELD_XDG" 2>/dev/null || true
@@ -3647,10 +3678,101 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   wassert 'launcher: a launch under XDG_CONFIG_HOME elsewhere writes no record under HOME' test ! -e "$L_RECORD"
   kill -TERM "$L_HELD_XDG" 2>/dev/null
 
+  ORCA_ENV=(ORCA_TOKEN_FILE="$L_TOK400")
+  run_orca "$REPO_SSH" --check
+  wassert 'launcher: a legacy ORCA_TOKEN_FILE alone passes --check' test "$ORCA_RC" -eq 0
+  orca_said 'launcher: a legacy ORCA_TOKEN_FILE alone is used' "ok: token: $L_TOK400 (mode 0400)"
+  orca_said 'launcher: a legacy ORCA_TOKEN_FILE alone prints a deprecation notice' \
+    'yitro: ORCA_TOKEN_FILE is deprecated; use YITRO_TOKEN_FILE'
+  ORCA_ENV=(YITRO_TOKEN_FILE="$L_TOK400" ORCA_TOKEN_FILE="$L_TMP/absent-token")
+  run_orca "$REPO_SSH" --check
+  wassert 'launcher: YITRO_TOKEN_FILE beside ORCA_TOKEN_FILE passes --check' test "$ORCA_RC" -eq 0
+  orca_said 'launcher: YITRO_TOKEN_FILE wins over ORCA_TOKEN_FILE' "ok: token: $L_TOK400 (mode 0400)"
+  orca_not_said 'launcher: YITRO_TOKEN_FILE beside ORCA_TOKEN_FILE prints no notice' 'deprecated'
+  ORCA_ENV=(ORCA_GIT_NAME='Old Bot')
+  run_orca "$REPO_SSH"
+  orca_said 'launcher: a legacy ORCA_GIT_NAME alone sets the git name' 'GIT_AUTHOR_NAME=Old Bot'
+  orca_said 'launcher: a legacy ORCA_GIT_NAME alone prints a deprecation notice' \
+    'yitro: ORCA_GIT_NAME is deprecated; use YITRO_GIT_NAME'
+  wait_record_gone
+  ORCA_ENV=(YITRO_GIT_NAME='New Bot' ORCA_GIT_NAME='Old Bot')
+  run_orca "$REPO_SSH"
+  orca_said 'launcher: YITRO_GIT_NAME wins over ORCA_GIT_NAME' 'GIT_AUTHOR_NAME=New Bot'
+  orca_not_said 'launcher: YITRO_GIT_NAME beside ORCA_GIT_NAME prints no notice' 'deprecated'
+  wait_record_gone
+  L_ENVOLD="$L_TMP/env-old"
+  printf '%s\n' ORCA_GIT_EMAIL=old@example.invalid >"$L_ENVOLD"
+  chmod 600 "$L_ENVOLD"
+  ORCA_ENV=(YITRO_ENV_FILE="$L_ENVOLD")
+  run_orca "$REPO_SSH"
+  orca_said 'launcher: a legacy ORCA_GIT_EMAIL in an env file sets the git email' 'GIT_AUTHOR_EMAIL=old@example.invalid'
+  orca_said 'launcher: a legacy ORCA_GIT_EMAIL in an env file prints a deprecation notice' \
+    "yitro: ORCA_GIT_EMAIL in $L_ENVOLD is deprecated; use YITRO_GIT_EMAIL"
+  wait_record_gone
+  printf '%s\n' ORCA_GIT_EMAIL=old@example.invalid YITRO_GIT_EMAIL=new@example.invalid >"$L_ENVOLD"
+  ORCA_ENV=(YITRO_ENV_FILE="$L_ENVOLD")
+  run_orca "$REPO_SSH"
+  orca_said 'launcher: YITRO_GIT_EMAIL wins over ORCA_GIT_EMAIL in an env file' 'GIT_AUTHOR_EMAIL=new@example.invalid'
+  orca_not_said 'launcher: YITRO_GIT_EMAIL beside ORCA_GIT_EMAIL in an env file prints no notice' 'deprecated'
+  wait_record_gone
+  L_PROJ_OLD="${L_PROJ_ENV%/.yitro/yitro.env}/.orca/orca.env"
+  rm -f "$L_PROJ_ENV"
+  mkdir -p "${L_PROJ_OLD%/*}"
+  printf '%s\n' LINEAR_API_KEY=lin_old >"$L_PROJ_OLD"
+  chmod 600 "$L_PROJ_OLD"
+  ORCA_ENV=(ORCA_STUB_SHOW=LINEAR_API_KEY)
+  run_orca "$REPO_SSH"
+  orca_said 'launcher: a legacy .orca/orca.env alone is read' "ok: env: $L_PROJ_OLD (mode 0600)"
+  orca_said 'launcher: a legacy .orca/orca.env alone is exported' 'LINEAR_API_KEY=lin_old'
+  orca_said 'launcher: a legacy .orca/orca.env alone prints the move notice' \
+    'yitro: reading legacy .orca/orca.env; move it to .yitro/yitro.env'
+  wait_record_gone
+  mkdir -p "${L_PROJ_ENV%/*}"
+  printf '%s\n' LINEAR_API_KEY=lin_new >"$L_PROJ_ENV"
+  chmod 600 "$L_PROJ_ENV"
+  ORCA_ENV=(ORCA_STUB_SHOW=LINEAR_API_KEY)
+  run_orca "$REPO_SSH"
+  orca_said 'launcher: .yitro/yitro.env wins over .orca/orca.env' 'LINEAR_API_KEY=lin_new'
+  orca_not_said 'launcher: .yitro/yitro.env beside .orca/orca.env prints no notice' 'reading legacy'
+  wait_record_gone
+  rm -rf "${L_PROJ_OLD%/*}"
+  rm -f "$L_PROJ_ENV"
+  L_TRACKED_OLD="$L_TMP/tracked-old"
+  git init -q "$L_TRACKED_OLD"
+  git -C "$L_TRACKED_OLD" remote add origin 'git@github.com:octocat/hello-world.git'
+  mkdir -p "$L_TRACKED_OLD/.orca"
+  printf '%s\n' LINEAR_API_KEY=lin_secret >"$L_TRACKED_OLD/.orca/orca.env"
+  chmod 600 "$L_TRACKED_OLD/.orca/orca.env"
+  git -C "$L_TRACKED_OLD" add .orca/orca.env
+  run_orca "$L_TRACKED_OLD" --check
+  wassert 'launcher: a tracked legacy .orca/orca.env fails --check' test "$ORCA_RC" -eq 1
+  orca_said 'launcher: a tracked legacy .orca/orca.env is named with how to untrack it' \
+    'is tracked by git, so the launcher will not read it; untrack it with: git rm --cached .orca/orca.env'
+  orca_not_said 'launcher: a tracked legacy .orca/orca.env value is never printed' 'lin_secret'
+  L_XDG_OLD="$L_TMP/xdg-old"
+  mkdir -p "$L_XDG_OLD/orca"
+  printf 'ghp_stubtoken\n' >"$L_XDG_OLD/orca/token"
+  chmod 600 "$L_XDG_OLD/orca/token"
+  ORCA_ENV=(XDG_CONFIG_HOME="$L_XDG_OLD")
+  run_orca "$REPO_SSH" --check
+  wassert 'launcher: a legacy config directory alone passes --check' test "$ORCA_RC" -eq 0
+  orca_said 'launcher: a legacy config directory alone gives the token' "ok: token: $L_XDG_OLD/orca/token (mode 0600)"
+  orca_said 'launcher: a legacy config directory alone gives the machine env file orca.env' \
+    "ok: env: $L_XDG_OLD/orca/orca.env absent; skipped"
+  orca_said 'launcher: a legacy config directory alone prints the move notice' \
+    "yitro: reading legacy $L_XDG_OLD/orca; move it to $L_XDG_OLD/yitro"
+  mkdir -p "$L_XDG_OLD/yitro"
+  printf 'ghp_stubtoken\n' >"$L_XDG_OLD/yitro/token"
+  chmod 600 "$L_XDG_OLD/yitro/token"
+  ORCA_ENV=(XDG_CONFIG_HOME="$L_XDG_OLD")
+  run_orca "$REPO_SSH" --check
+  orca_said 'launcher: the new config directory wins over the legacy one' "ok: token: $L_XDG_OLD/yitro/token (mode 0600)"
+  orca_not_said 'launcher: the new config directory beside the legacy one prints no notice' 'reading legacy'
+
   # usage
   run_orca "$REPO_SSH" --help
   wassert 'launcher: --help exits 0' test "$ORCA_RC" -eq 0
-  orca_said 'launcher: --help prints the usage' 'usage: orca [--check] [--repo owner/repo] [--identity <login>] [claude args...]'
+  orca_said 'launcher: --help prints the usage' 'usage: yitro [--check] [--repo owner/repo] [--identity <login>] [claude args...]'
   orca_not_said 'launcher: --help runs no check' 'ok:'
   run_orca "$REPO_SSH" --repo
   wassert 'launcher: --repo without a value exits 2' test "$ORCA_RC" -eq 2
@@ -3658,90 +3780,90 @@ else
   printf 'skip: launcher cases (could not build a PATH shim)\n'
 fi
 
-# install.sh and the launcher: it lands in ORCA_BIN for both styles and both
+# install.sh and the launcher: it lands in YITRO_BIN for both styles and both
 # modes, is named in the install output, and --uninstall removes it under
-# the same provenance rules as everything else. ~/.config/orca/token is the
+# the same provenance rules as everything else. ~/.config/yitro/token is the
 # user's: install, uninstall and restore never create, back up or touch it.
-wassert 'install: claude style (link) links the launcher into ORCA_BIN' \
-  test "$(readlink "$L_OBIN/orca")" = "$LAUNCHER"
-wassert 'install: the launcher defaults to ~/.local/bin/orca' \
-  test "$(readlink "$IH1/.local/bin/orca")" = "$LAUNCHER"
+wassert 'install: claude style (link) links the launcher into YITRO_BIN' \
+  test "$(readlink "$L_OBIN/yitro")" = "$LAUNCHER"
+wassert 'install: the launcher defaults to ~/.local/bin/yitro' \
+  test "$(readlink "$IH1/.local/bin/yitro")" = "$LAUNCHER"
 L_HOME_AGENTS_LINK="$L_TMP/home-agents-link"
 L_OBIN_AGENTS_LINK="$L_TMP/obin-agents-link"
 mkdir -p "$L_HOME_AGENTS_LINK"
-ORCA_STYLE=agents HOME="$L_HOME_AGENTS_LINK" ORCA_BIN="$L_OBIN_AGENTS_LINK" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
-wassert 'install: agents style (link) links the launcher into ORCA_BIN' \
-  test "$(readlink "$L_OBIN_AGENTS_LINK/orca")" = "$LAUNCHER"
+YITRO_STYLE=agents HOME="$L_HOME_AGENTS_LINK" YITRO_BIN="$L_OBIN_AGENTS_LINK" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
+wassert 'install: agents style (link) links the launcher into YITRO_BIN' \
+  test "$(readlink "$L_OBIN_AGENTS_LINK/yitro")" = "$LAUNCHER"
 L_HOME_COPY="$L_TMP/home-copy"
 L_OBIN_COPY="$L_TMP/obin-copy"
 mkdir -p "$L_HOME_COPY"
-OUTLC="$(ORCA_STYLE=claude ORCA_MODE=copy HOME="$L_HOME_COPY" ORCA_BIN="$L_OBIN_COPY" sh "$INSTALL_SH" </dev/null 2>&1)"
-wassert 'install: claude style (copy) copies the launcher into ORCA_BIN as an executable file' \
-  bash -c "test -f '$L_OBIN_COPY/orca' && test ! -L '$L_OBIN_COPY/orca' && test -x '$L_OBIN_COPY/orca' && cmp -s '$LAUNCHER' '$L_OBIN_COPY/orca'"
-printf '%s' "$OUTLC" | grep -qF "installed: $L_OBIN_COPY/orca" && LC_SAID=1 || LC_SAID=0
+OUTLC="$(YITRO_STYLE=claude YITRO_MODE=copy HOME="$L_HOME_COPY" YITRO_BIN="$L_OBIN_COPY" sh "$INSTALL_SH" </dev/null 2>&1)"
+wassert 'install: claude style (copy) copies the launcher into YITRO_BIN as an executable file' \
+  bash -c "test -f '$L_OBIN_COPY/yitro' && test ! -L '$L_OBIN_COPY/yitro' && test -x '$L_OBIN_COPY/yitro' && cmp -s '$LAUNCHER' '$L_OBIN_COPY/yitro'"
+printf '%s' "$OUTLC" | grep -qF "installed: $L_OBIN_COPY/yitro" && LC_SAID=1 || LC_SAID=0
 wassert 'install: the launcher is listed in the install output' test "$LC_SAID" = 1
-printf '%s' "$OUTLC" | grep -qF "'orca --check' runs the preflight checks" && LC_NOTE=1 || LC_NOTE=0
+printf '%s' "$OUTLC" | grep -qF "'yitro --check' runs the preflight checks" && LC_NOTE=1 || LC_NOTE=0
 wassert 'install: the install summary says how to launch and how to check' test "$LC_NOTE" = 1
 L_HOME_ACOPY="$L_TMP/home-agents-copy"
 L_OBIN_ACOPY="$L_TMP/obin-agents-copy"
 mkdir -p "$L_HOME_ACOPY"
-ORCA_STYLE=agents ORCA_MODE=copy HOME="$L_HOME_ACOPY" ORCA_BIN="$L_OBIN_ACOPY" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
-wassert 'install: agents style (copy) copies the launcher into ORCA_BIN' \
-  bash -c "test -f '$L_OBIN_ACOPY/orca' && test ! -L '$L_OBIN_ACOPY/orca' && cmp -s '$LAUNCHER' '$L_OBIN_ACOPY/orca'"
-HOME="$L_HOME_COPY" ORCA_BIN="$L_OBIN_COPY" sh "$INSTALL_SH" --uninstall </dev/null >/dev/null 2>&1
-wassert 'uninstall: removes a copy-mode launcher' test ! -e "$L_OBIN_COPY/orca"
-OUTLU="$(HOME="$L_HOME_AGENTS_LINK" ORCA_BIN="$L_OBIN_AGENTS_LINK" sh "$INSTALL_SH" --uninstall </dev/null 2>&1)"
+YITRO_STYLE=agents YITRO_MODE=copy HOME="$L_HOME_ACOPY" YITRO_BIN="$L_OBIN_ACOPY" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
+wassert 'install: agents style (copy) copies the launcher into YITRO_BIN' \
+  bash -c "test -f '$L_OBIN_ACOPY/yitro' && test ! -L '$L_OBIN_ACOPY/yitro' && cmp -s '$LAUNCHER' '$L_OBIN_ACOPY/yitro'"
+HOME="$L_HOME_COPY" YITRO_BIN="$L_OBIN_COPY" sh "$INSTALL_SH" --uninstall </dev/null >/dev/null 2>&1
+wassert 'uninstall: removes a copy-mode launcher' test ! -e "$L_OBIN_COPY/yitro"
+OUTLU="$(HOME="$L_HOME_AGENTS_LINK" YITRO_BIN="$L_OBIN_AGENTS_LINK" sh "$INSTALL_SH" --uninstall </dev/null 2>&1)"
 wassert 'uninstall: removes a linked launcher' \
-  bash -c "test ! -e '$L_OBIN_AGENTS_LINK/orca' && test ! -L '$L_OBIN_AGENTS_LINK/orca'"
-printf '%s' "$OUTLU" | grep -qF "removed: $L_OBIN_AGENTS_LINK/orca" && LU_SAID=1 || LU_SAID=0
+  bash -c "test ! -e '$L_OBIN_AGENTS_LINK/yitro' && test ! -L '$L_OBIN_AGENTS_LINK/yitro'"
+printf '%s' "$OUTLU" | grep -qF "removed: $L_OBIN_AGENTS_LINK/yitro" && LU_SAID=1 || LU_SAID=0
 wassert 'uninstall: names the launcher it removed' test "$LU_SAID" = 1
 L_HOME_USER="$L_TMP/home-user"
 L_OBIN_USER="$L_TMP/obin-user"
 mkdir -p "$L_HOME_USER"
-ORCA_STYLE=claude HOME="$L_HOME_USER" ORCA_BIN="$L_OBIN_USER" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
-rm -f "$L_OBIN_USER/orca"
-printf '#!/bin/sh\necho my own launcher\n' >"$L_OBIN_USER/orca"
-OUTLU2="$(HOME="$L_HOME_USER" ORCA_BIN="$L_OBIN_USER" sh "$INSTALL_SH" --uninstall </dev/null 2>&1)"
+YITRO_STYLE=claude HOME="$L_HOME_USER" YITRO_BIN="$L_OBIN_USER" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
+rm -f "$L_OBIN_USER/yitro"
+printf '#!/bin/sh\necho my own launcher\n' >"$L_OBIN_USER/yitro"
+OUTLU2="$(HOME="$L_HOME_USER" YITRO_BIN="$L_OBIN_USER" sh "$INSTALL_SH" --uninstall </dev/null 2>&1)"
 wassert 'uninstall: a user-owned file at the launcher path is left alone' \
-  bash -c "grep -q 'my own launcher' '$L_OBIN_USER/orca'"
-printf '%s' "$OUTLU2" | grep -qF "left alone: $L_OBIN_USER/orca" && LU2_SAID=1 || LU2_SAID=0
+  bash -c "grep -q 'my own launcher' '$L_OBIN_USER/yitro'"
+printf '%s' "$OUTLU2" | grep -qF "left alone: $L_OBIN_USER/yitro" && LU2_SAID=1 || LU2_SAID=0
 wassert 'uninstall: names the user-owned launcher it left alone' test "$LU2_SAID" = 1
 # the token file, through install (over a previous launcher, so a backup run
 # exists), uninstall and restore
 L_HOME_TOK="$L_TMP/home-token"
 L_OBIN_TOK="$L_TMP/obin-token"
-mkdir -p "$L_HOME_TOK/.config/orca" "$L_OBIN_TOK"
-printf 'keep-me\n' >"$L_HOME_TOK/.config/orca/token"
-chmod 600 "$L_HOME_TOK/.config/orca/token"
-printf '#!/bin/sh\necho previous launcher\n' >"$L_OBIN_TOK/orca"
-ORCA_STYLE=agents HOME="$L_HOME_TOK" ORCA_BIN="$L_OBIN_TOK" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
-L_TOK_RUN="$(ls "$L_HOME_TOK/.orca-backups" 2>/dev/null)"
+mkdir -p "$L_HOME_TOK/.config/yitro" "$L_OBIN_TOK"
+printf 'keep-me\n' >"$L_HOME_TOK/.config/yitro/token"
+chmod 600 "$L_HOME_TOK/.config/yitro/token"
+printf '#!/bin/sh\necho previous launcher\n' >"$L_OBIN_TOK/yitro"
+YITRO_STYLE=agents HOME="$L_HOME_TOK" YITRO_BIN="$L_OBIN_TOK" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
+L_TOK_RUN="$(ls "$L_HOME_TOK/.yitro-backups" 2>/dev/null)"
 wassert 'install: leaves the token file and its contents untouched' \
-  test "$(cat "$L_HOME_TOK/.config/orca/token")" = keep-me
-wassert 'install: leaves the token file mode 0600' test "$(tmode "$L_HOME_TOK/.config/orca/token")" = 600
+  test "$(cat "$L_HOME_TOK/.config/yitro/token")" = keep-me
+wassert 'install: leaves the token file mode 0600' test "$(tmode "$L_HOME_TOK/.config/yitro/token")" = 600
 wassert 'install: never backs up the token file' \
-  bash -c "! grep -qF '.config/orca/token' '$L_HOME_TOK/.orca-backups/$L_TOK_RUN/MANIFEST' && ! ls '$L_HOME_TOK'/.orca-backups/*/*-token >/dev/null 2>&1"
-HOME="$L_HOME_TOK" ORCA_BIN="$L_OBIN_TOK" sh "$INSTALL_SH" --uninstall </dev/null >/dev/null 2>&1
+  bash -c "! grep -qF '.config/yitro/token' '$L_HOME_TOK/.yitro-backups/$L_TOK_RUN/MANIFEST' && ! ls '$L_HOME_TOK'/.yitro-backups/*/*-token >/dev/null 2>&1"
+HOME="$L_HOME_TOK" YITRO_BIN="$L_OBIN_TOK" sh "$INSTALL_SH" --uninstall </dev/null >/dev/null 2>&1
 wassert 'uninstall: leaves the token file and its contents untouched' \
-  test "$(cat "$L_HOME_TOK/.config/orca/token")" = keep-me
-wassert 'uninstall: leaves the token file mode 0600' test "$(tmode "$L_HOME_TOK/.config/orca/token")" = 600
-wassert 'uninstall: leaves ~/.config/orca standing while the token is in it' test -d "$L_HOME_TOK/.config/orca"
+  test "$(cat "$L_HOME_TOK/.config/yitro/token")" = keep-me
+wassert 'uninstall: leaves the token file mode 0600' test "$(tmode "$L_HOME_TOK/.config/yitro/token")" = 600
+wassert 'uninstall: leaves ~/.config/yitro standing while the token is in it' test -d "$L_HOME_TOK/.config/yitro"
 HOME="$L_HOME_TOK" sh "$INSTALL_SH" --restore "$L_TOK_RUN" </dev/null >/dev/null 2>&1
-wassert 'restore: puts the previous launcher back' bash -c "grep -q 'previous launcher' '$L_OBIN_TOK/orca'"
+wassert 'restore: puts the previous launcher back' bash -c "grep -q 'previous launcher' '$L_OBIN_TOK/yitro'"
 wassert 'restore: leaves the token file and its contents untouched' \
-  test "$(cat "$L_HOME_TOK/.config/orca/token")" = keep-me
-wassert 'restore: leaves the token file mode 0600' test "$(tmode "$L_HOME_TOK/.config/orca/token")" = 600
+  test "$(cat "$L_HOME_TOK/.config/yitro/token")" = keep-me
+wassert 'restore: leaves the token file mode 0600' test "$(tmode "$L_HOME_TOK/.config/yitro/token")" = 600
 
 # ---------------------------------------------------------------------------
-# scripts/orca-project.sh — the project data reader — and orca init
+# scripts/yitro-project.sh — the project data reader — and yitro init
 #
-# Hermetic: temp git repos whose origin remote is never contacted. For orca
+# Hermetic: temp git repos whose origin remote is never contacted. For yitro
 # init, url.<bare>.insteadOf points the GitHub origin at a local bare
 # repository, so the fetch and the push stay on disk while the remote URL the
 # reader parses is still the GitHub one, and the launcher's stub gh answers
 # `pr create`.
 
-READER="$REPO_ROOT/scripts/orca-project.sh"
+READER="$REPO_ROOT/scripts/yitro-project.sh"
 P_TMP="$(mktemp -d)"
 trap 'reap_live_watchers; reap_live_orcas; chmod u+rwx "$GH_TMP/nowrite" 2>/dev/null; rm -rf "$WATCHER_TMP" "$GH_TMP" "$INST_TMP" "$L_TMP" "$P_TMP"' EXIT
 
@@ -3751,10 +3873,10 @@ p_repo() {
   git -C "$1" init -q
   git -C "$1" remote add origin 'git@github.com:octocat/proj.git'
 }
-# p_file <dir> <content> — writes <dir>/.orca/project.json
+# p_file <dir> <content> — writes <dir>/.yitro/project.json
 p_file() {
-  mkdir -p "$1/.orca"
-  printf '%s\n' "$2" >"$1/.orca/project.json"
+  mkdir -p "$1/.yitro"
+  printf '%s\n' "$2" >"$1/.yitro/project.json"
 }
 # run_reader <dir> <field> — stdout in P_OUT, stderr in P_ERR, exit in P_RC
 run_reader() {
@@ -3846,25 +3968,37 @@ reader_fails 'reader: an unknown version fails' "$P_BAD" tracker 'version must b
 run_reader "$P_GH" owner
 wassert 'reader: an unknown field is a usage error (exit 2)' test "$P_RC" -eq 2
 
+P_LEGACY="$P_TMP/legacy"
+p_repo "$P_LEGACY"
+mkdir -p "$P_LEGACY/.orca"
+printf '%s\n' '{"version":1,"name":"Old","tracker":"linear","github":{"repo":"octocat/old"},"linear":{"team":"OLD"}}' \
+  >"$P_LEGACY/.orca/project.json"
+run_reader "$P_LEGACY" linear.team
+wassert 'reader: a legacy .orca/project.json alone is read' test "$P_RC:$P_OUT" = "0:OLD"
+wassert 'reader: a legacy .orca/project.json alone prints the move notice' \
+  test "$P_ERR" = 'yitro: reading legacy .orca/project.json; move it to .yitro/project.json'
+p_file "$P_LEGACY" '{"version":1,"name":"New","tracker":"github","github":{"repo":"octocat/new"}}'
+reader_ok 'reader: .yitro/project.json wins over .orca/project.json, with no notice' "$P_LEGACY" name New
+
 # install.sh installs the reader beside the watcher, and uninstall removes it
 P_IH1="$P_TMP/ih1"
 mkdir -p "$P_IH1"
-ORCA_STYLE=claude HOME="$P_IH1" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
+YITRO_STYLE=claude HOME="$P_IH1" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
 wassert 'install: claude style links the reader beside the watcher' \
-  test "$(readlink "$P_IH1/.claude/scripts/orca-project.sh")" = "$READER"
+  test "$(readlink "$P_IH1/.claude/scripts/yitro-project.sh")" = "$READER"
 HOME="$P_IH1" sh "$INSTALL_SH" --uninstall </dev/null >/dev/null 2>&1
 wassert 'uninstall: removes the claude-style reader' \
-  bash -c "test ! -e '$P_IH1/.claude/scripts/orca-project.sh' && test ! -L '$P_IH1/.claude/scripts/orca-project.sh'"
+  bash -c "test ! -e '$P_IH1/.claude/scripts/yitro-project.sh' && test ! -L '$P_IH1/.claude/scripts/yitro-project.sh'"
 P_IH2="$P_TMP/ih2"
 mkdir -p "$P_IH2"
-ORCA_STYLE=agents HOME="$P_IH2" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
+YITRO_STYLE=agents HOME="$P_IH2" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
 wassert 'install: agents style links the reader beside gh-watch' \
-  test "$(readlink "$P_IH2/.local/bin/orca-project")" = "$READER"
+  test "$(readlink "$P_IH2/.local/bin/yitro-project")" = "$READER"
 HOME="$P_IH2" sh "$INSTALL_SH" --uninstall </dev/null >/dev/null 2>&1
 wassert 'uninstall: removes the agents-style reader' \
-  bash -c "test ! -e '$P_IH2/.local/bin/orca-project' && test ! -L '$P_IH2/.local/bin/orca-project'"
+  bash -c "test ! -e '$P_IH2/.local/bin/yitro-project' && test ! -L '$P_IH2/.local/bin/yitro-project'"
 
-# orca init, through the launcher's shim PATH and stub gh. Each case gets a
+# yitro init, through the launcher's shim PATH and stub gh. Each case gets a
 # repo with one commit on main, an origin on GitHub rewritten to a local bare
 # repository, and main pushed there (origin's default branch).
 # p_commit <dir> <message> — an empty commit as a fixed test identity
@@ -3880,7 +4014,7 @@ p_init_repo() {
   git -C "$1" config "url.$1.git.insteadOf" 'git@github.com:octocat/proj.git'
   git -C "$1" push -q origin main
 }
-# run_init <dir> <answers> — orca init with the answers on stdin, as the
+# run_init <dir> <answers> — yitro init with the answers on stdin, as the
 # user's own gh and git identity; gh calls land in <dir>.calls
 run_init() {
   ORCA_ENV=(GH_TOKEN=ghp_stubtoken ORCA_STUB_CALLS="$1.calls"
@@ -3901,23 +4035,23 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   orca_said 'init: proposes the repo from the remote' 'github.repo [octocat/proj]: '
   orca_not_said 'init: asks no Linear question for the github tracker' 'linear.team'
   orca_said 'init: names the branch and the PR' \
-    'wrote .orca/project.json on chore/orca-init and opened https://github.com/octocat/proj/pull/1'
+    'wrote .yitro/project.json on chore/yitro-init and opened https://github.com/octocat/proj/pull/1'
   wassert 'init: the branch holds the file with the proposed values' \
-    test "$(git -C "$P_I1" show chore/orca-init:.orca/project.json | jq -c .)" = \
+    test "$(git -C "$P_I1" show chore/yitro-init:.yitro/project.json | jq -c .)" = \
     '{"version":1,"name":"proj","tracker":"github","github":{"repo":"octocat/proj"}}'
   wassert 'init: the branch adds only the project file, on top of main' \
-    test "$(git -C "$P_I1" diff --name-only main chore/orca-init)" = .orca/project.json
+    test "$(git -C "$P_I1" diff --name-only main chore/yitro-init)" = .yitro/project.json
   wassert 'init: the branch is one commit ahead of main' \
-    test "$(git -C "$P_I1" rev-list --count main..chore/orca-init)" = 1
+    test "$(git -C "$P_I1" rev-list --count main..chore/yitro-init)" = 1
   wassert 'init: the branch is pushed to origin' \
-    git -C "$P_I1.git" rev-parse -q --verify refs/heads/chore/orca-init
+    git -C "$P_I1.git" rev-parse -q --verify refs/heads/chore/yitro-init
   wassert 'init: calls gh pr create for the origin repo and the branch' \
-    grep -qF 'pr create --repo octocat/proj --head chore/orca-init --base main' "$P_I1.calls"
+    grep -qF 'pr create --repo octocat/proj --head chore/yitro-init --base main' "$P_I1.calls"
   wassert 'init: never moves main' test "$(git -C "$P_I1" rev-parse main)" = "$P_I1_MAIN"
   wassert "init: leaves origin's main as it was" test "$(git -C "$P_I1.git" rev-parse main)" = "$P_I1_ORIGIN_MAIN"
   wassert 'init: leaves main checked out' test "$(git -C "$P_I1" symbolic-ref --short HEAD)" = main
   wassert 'init: leaves the working tree clean, with no project file' \
-    bash -c "test -z \"\$(git -C '$P_I1' status --porcelain)\" && test ! -e '$P_I1/.orca'"
+    bash -c "test -z \"\$(git -C '$P_I1' status --porcelain)\" && test ! -e '$P_I1/.yitro'"
   wassert 'init: removes its worktree after the PR' \
     test "$(git -C "$P_I1" worktree list --porcelain | grep -c '^worktree ')" = 1
 
@@ -3928,7 +4062,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   wassert 'init: a Linear project exits 0' test "$ORCA_RC" -eq 0
   orca_said 'init: asks for the Linear team' 'linear.team: '
   wassert 'init: the branch holds the Linear values' \
-    test "$(git -C "$P_I2" show chore/orca-init:.orca/project.json | jq -c .)" = \
+    test "$(git -C "$P_I2" show chore/yitro-init:.yitro/project.json | jq -c .)" = \
     '{"version":1,"name":"Devbox","tracker":"linear","github":{"repo":"iQonAi/devbox-control-plane"},"linear":{"team":"IQONAI","project":"Devbox"}}'
 
   # an answer the reader rejects: its reason, and nothing written anywhere
@@ -3938,7 +4072,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   wassert 'init: an unknown tracker exits 1' test "$ORCA_RC" -eq 1
   orca_said 'init: an unknown tracker is named by the reader' 'unknown tracker "jira" (github or linear); nothing written'
   wassert 'init: a rejected answer creates no branch' \
-    bash -c "! git -C '$P_I3' rev-parse -q --verify refs/heads/chore/orca-init"
+    bash -c "! git -C '$P_I3' rev-parse -q --verify refs/heads/chore/yitro-init"
   wassert 'init: a rejected answer opens no PR' bash -c "! grep -q 'pr create' '$P_I3.calls' 2>/dev/null"
 
   # end of input before the last answer: nothing written
@@ -3948,7 +4082,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   wassert 'init: end of input exits 1' test "$ORCA_RC" -eq 1
   orca_said 'init: end of input is named' 'no answer for name (end of input); nothing written'
   wassert 'init: end of input creates no branch' \
-    bash -c "! git -C '$P_I4' rev-parse -q --verify refs/heads/chore/orca-init"
+    bash -c "! git -C '$P_I4' rev-parse -q --verify refs/heads/chore/yitro-init"
 
   # the file exists: refused before the first question
   P_I5="$P_TMP/init-exists"
@@ -3956,18 +4090,18 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   p_file "$P_I5" '{"version":1,"name":"Mine","tracker":"github","github":{"repo":"octocat/proj"}}'
   run_init "$P_I5" $'\n\n\n'
   wassert 'init: an existing file exits 1' test "$ORCA_RC" -eq 1
-  orca_said 'init: an existing file is named' "$P_I5/.orca/project.json already exists"
+  orca_said 'init: an existing file is named' "$P_I5/.yitro/project.json already exists"
   orca_not_said 'init: an existing file is refused before any question' 'name ['
   wassert 'init: an existing file is left as it was' \
-    test "$(jq -r .name "$P_I5/.orca/project.json")" = Mine
+    test "$(jq -r .name "$P_I5/.yitro/project.json")" = Mine
   wassert 'init: an existing file creates no branch' \
-    bash -c "! git -C '$P_I5' rev-parse -q --verify refs/heads/chore/orca-init"
+    bash -c "! git -C '$P_I5' rev-parse -q --verify refs/heads/chore/yitro-init"
   wassert 'init: an existing file opens no PR' bash -c "! grep -q 'pr create' '$P_I5.calls' 2>/dev/null"
 
   # a branch left by an earlier run: refused, never reused
   run_init "$P_I1" $'\n\n\n'
   wassert 'init: an existing branch exits 1' test "$ORCA_RC" -eq 1
-  orca_said 'init: an existing branch is named' 'branch chore/orca-init already exists'
+  orca_said 'init: an existing branch is named' 'branch chore/yitro-init already exists'
 
   # run from a feature branch with an unpushed commit: the init branch starts
   # at origin's main, so that commit is neither pushed nor in the PR
@@ -3979,9 +4113,9 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   run_init "$P_I6" $'\n\n\n'
   wassert 'init: from a feature branch exits 0' test "$ORCA_RC" -eq 0
   wassert "init: from a feature branch, the init branch is one commit ahead of origin's main" \
-    test "$(git -C "$P_I6" rev-list --count refs/remotes/origin/main..chore/orca-init)" = 1
+    test "$(git -C "$P_I6" rev-list --count refs/remotes/origin/main..chore/yitro-init)" = 1
   wassert "init: the feature branch's unpushed commit is not on the init branch" \
-    bash -c "! git -C '$P_I6' merge-base --is-ancestor '$P_I6_WIP' chore/orca-init"
+    bash -c "! git -C '$P_I6' merge-base --is-ancestor '$P_I6_WIP' chore/yitro-init"
   wassert "init: the feature branch's unpushed commit is not pushed" \
     bash -c "! git -C '$P_I6.git' cat-file -e '$P_I6_WIP' 2>/dev/null"
   wassert 'init: from a feature branch, the PR targets the default branch' \
@@ -3993,13 +4127,13 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   # not at the push
   P_I7="$P_TMP/init-remote-branch"
   p_init_repo "$P_I7"
-  git -C "$P_I7" push -q origin main:refs/heads/chore/orca-init
+  git -C "$P_I7" push -q origin main:refs/heads/chore/yitro-init
   run_init "$P_I7" $'\n\n\n'
   wassert 'init: a branch on origin exits 1' test "$ORCA_RC" -eq 1
-  orca_said 'init: a branch on origin is named' 'origin already has a branch chore/orca-init'
+  orca_said 'init: a branch on origin is named' 'origin already has a branch chore/yitro-init'
   orca_not_said 'init: a branch on origin is refused before any question' 'name ['
   wassert 'init: a branch on origin creates no local branch' \
-    bash -c "! git -C '$P_I7' rev-parse -q --verify refs/heads/chore/orca-init"
+    bash -c "! git -C '$P_I7' rev-parse -q --verify refs/heads/chore/yitro-init"
   wassert 'init: a branch on origin opens no PR' bash -c "! grep -q 'pr create' '$P_I7.calls' 2>/dev/null"
 
   # a stale checkout: origin's main already holds the file
@@ -4007,37 +4141,49 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   p_init_repo "$P_I8"
   git -C "$P_I8" checkout -q -b elsewhere
   p_file "$P_I8" '{"version":1,"name":"Theirs","tracker":"github","github":{"repo":"octocat/proj"}}'
-  git -C "$P_I8" add .orca/project.json
+  git -C "$P_I8" add .yitro/project.json
   p_commit "$P_I8" 'add project data'
   git -C "$P_I8" push -q origin elsewhere:main
   git -C "$P_I8" checkout -q main
   git -C "$P_I8" branch -q -D elsewhere
   run_init "$P_I8" $'\n\n\n'
   wassert "init: a file on origin's main exits 1" test "$ORCA_RC" -eq 1
-  orca_said "init: a file on origin's main is named" 'origin/main already has .orca/project.json'
+  orca_said "init: a file on origin's main is named" 'origin/main already has .yitro/project.json'
   orca_not_said "init: a file on origin's main is refused before any question" 'name ['
 
-  # orca --check: an install without the reader fails the install check
+  P_I9="$P_TMP/init-legacy"
+  p_init_repo "$P_I9"
+  mkdir -p "$P_I9/.orca"
+  printf '%s\n' '{"version":1,"name":"Old","tracker":"github","github":{"repo":"octocat/proj"}}' >"$P_I9/.orca/project.json"
+  run_init "$P_I9" $'\n\n\n'
+  wassert 'init: a legacy .orca/project.json exits 1' test "$ORCA_RC" -eq 1
+  orca_said 'init: a legacy .orca/project.json is named with the move to make' \
+    "$P_I9/.orca/project.json already exists; move it to .yitro/project.json on a branch instead"
+  orca_not_said 'init: a legacy .orca/project.json is refused before any question' 'name ['
+  wassert 'init: a legacy .orca/project.json creates no branch' \
+    bash -c "! git -C '$P_I9' rev-parse -q --verify refs/heads/chore/yitro-init"
+
+  # yitro --check: an install without the reader fails the install check
   P_CH_NOREADER="$P_TMP/ch-noreader"
-  ORCA_STYLE=claude HOME="$L_HOME" CLAUDE_HOME="$P_CH_NOREADER" ORCA_BIN="$L_OBIN" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
-  rm -f "$P_CH_NOREADER/scripts/orca-project.sh"
+  YITRO_STYLE=claude HOME="$L_HOME" CLAUDE_HOME="$P_CH_NOREADER" YITRO_BIN="$L_OBIN" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
+  rm -f "$P_CH_NOREADER/scripts/yitro-project.sh"
   ORCA_ENV=(CLAUDE_HOME="$P_CH_NOREADER")
   run_orca "$REPO_SSH" --check
   wassert 'launcher: a claude install without the reader fails --check' test "$ORCA_RC" -eq 1
   orca_said 'launcher: the missing claude-style reader is named' \
-    "fail: install: $P_CH_NOREADER/scripts/orca-project.sh is missing"
+    "fail: install: $P_CH_NOREADER/scripts/yitro-project.sh is missing"
   P_HOME_NOREADER="$P_TMP/home-agents-noreader"
   P_OBIN_NOREADER="$P_TMP/obin-agents-noreader"
   mkdir -p "$P_HOME_NOREADER"
-  ORCA_STYLE=agents HOME="$P_HOME_NOREADER" ORCA_BIN="$P_OBIN_NOREADER" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
-  rm -f "$P_OBIN_NOREADER/orca-project"
-  ORCA_ENV=(HOME="$P_HOME_NOREADER" XDG_CONFIG_HOME="$P_HOME_NOREADER/.config" ORCA_BIN="$P_OBIN_NOREADER" ORCA_TOKEN_FILE="$L_TOKEN")
+  YITRO_STYLE=agents HOME="$P_HOME_NOREADER" YITRO_BIN="$P_OBIN_NOREADER" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
+  rm -f "$P_OBIN_NOREADER/yitro-project"
+  ORCA_ENV=(HOME="$P_HOME_NOREADER" XDG_CONFIG_HOME="$P_HOME_NOREADER/.config" YITRO_BIN="$P_OBIN_NOREADER" YITRO_TOKEN_FILE="$L_TOKEN")
   run_orca "$REPO_SSH" --check
   wassert 'launcher: an agents install without the reader fails --check' test "$ORCA_RC" -eq 1
   orca_said 'launcher: the missing agents-style reader is named' \
-    "fail: install: $P_OBIN_NOREADER/orca-project is missing"
+    "fail: install: $P_OBIN_NOREADER/yitro-project is missing"
 else
-  printf 'skip: orca init cases (could not build a PATH shim)\n'
+  printf 'skip: yitro init cases (could not build a PATH shim)\n'
 fi
 
 # ---------------------------------------------------------------------------
