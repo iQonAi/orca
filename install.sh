@@ -247,6 +247,7 @@ install_claude() {
   CH="${CH%"${CH##*[!/]}"}"
   mkdir -p "$CH/agents" "$CH/hooks" "$CH/scripts"
   install_one "$ORCA_REPO/agents/orca.md" "$CH/agents/orca.md"
+  install_one "$ORCA_REPO/agents/reviewer.md" "$CH/agents/reviewer.md"
   install_one "$ORCA_REPO/hooks/orca-start-watcher.sh" "$CH/hooks/orca-start-watcher.sh"
   install_one "$ORCA_REPO/scripts/gh-watch.sh" "$CH/scripts/gh-watch.sh"
   install_one "$ORCA_REPO/scripts/orca-project.sh" "$CH/scripts/orca-project.sh"
@@ -464,6 +465,7 @@ uninstall_claude() {
   # as in install_claude: `/x/` and `/x//` name the same entry as `/x`
   CH="${CH%"${CH##*[!/]}"}"
   remove_installed "$CH/agents/orca.md" agents/orca.md
+  remove_installed "$CH/agents/reviewer.md" agents/reviewer.md
   remove_installed "$CH/hooks/orca-start-watcher.sh" hooks/orca-start-watcher.sh
   remove_installed "$CH/scripts/gh-watch.sh" scripts/gh-watch.sh
   remove_installed "$CH/scripts/orca-project.sh" scripts/orca-project.sh

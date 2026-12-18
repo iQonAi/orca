@@ -1506,6 +1506,8 @@ RC1=$?
 wassert 'install: claude style exits 0' test "$RC1" -eq 0
 wassert 'install: agent symlink points into the repo' \
   test "$(readlink "$IH1/.claude/agents/orca.md")" = "$REPO_ROOT/agents/orca.md"
+wassert 'install: reviewer agent symlink points into the repo' \
+  test "$(readlink "$IH1/.claude/agents/reviewer.md")" = "$REPO_ROOT/agents/reviewer.md"
 wassert 'install: hook and watcher installed' \
   bash -c "test -e '$IH1/.claude/hooks/orca-start-watcher.sh' && test -e '$IH1/.claude/scripts/gh-watch.sh'"
 wassert 'install: SessionStart hook wired exactly once' \
@@ -1759,6 +1761,7 @@ if command -v git >/dev/null 2>&1; then
   mkdir -p "$ORIGIN/agents" "$ORIGIN/hooks" "$ORIGIN/scripts" "$ORIGIN/bin"
   cp "$INSTALL_SH" "$ORIGIN/install.sh"
   cp "$REPO_ROOT/agents/orca.md" "$ORIGIN/agents/orca.md"
+  cp "$REPO_ROOT/agents/reviewer.md" "$ORIGIN/agents/reviewer.md"
   cp "$HOOKS_DIR/orca-start-watcher.sh" "$ORIGIN/hooks/orca-start-watcher.sh"
   cp "$WATCH_SCRIPT" "$ORIGIN/scripts/gh-watch.sh"
   cp "$LAUNCHER" "$ORIGIN/bin/orca"
@@ -2012,7 +2015,7 @@ wassert 'uninstall: claude style exits 0' test "$RCU1" -eq 0
 # -e is false for a DANGLING symlink, so -L is asserted too: a link left
 # pointing at a removed checkout would otherwise read as "gone".
 wassert 'uninstall: every installed file is gone, with no dangling link left' \
-  bash -c "for f in agents/orca.md hooks/orca-start-watcher.sh scripts/gh-watch.sh; do
+  bash -c "for f in agents/orca.md agents/reviewer.md hooks/orca-start-watcher.sh scripts/gh-watch.sh; do
              test ! -e '$IH6/.claude'/\$f || exit 1; test ! -L '$IH6/.claude'/\$f || exit 1
            done"
 wassert 'uninstall: the SessionStart hook is unwired' \
@@ -2070,6 +2073,8 @@ RCU3=$?
 wassert 'uninstall: exits 0 with user-owned files at install paths' test "$RCU3" -eq 0
 wassert 'uninstall: a user-edited file at an install path is NOT removed' \
   bash -c "grep -q 'my own agent' '$IH8/.claude/agents/orca.md'"
+wassert 'uninstall: an untouched copy-mode reviewer agent is removed' \
+  bash -c "test ! -e '$IH8/.claude/agents/reviewer.md'"
 wassert 'uninstall: a symlink pointing outside an orca checkout is NOT removed' \
   test "$(readlink "$IH8/.claude/scripts/gh-watch.sh")" = /dev/null
 printf '%s' "$OUTU3" | grep -qF "left alone: $IH8/.claude/agents/orca.md" &&

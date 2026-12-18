@@ -27,6 +27,7 @@ the rest and reports a digest each cycle.
 | Path                          | What it is                                                                 |
 | ----------------------------- | -------------------------------------------------------------------------- |
 | `agents/orca.md`              | The orchestrator playbook — a Claude Code agent definition.                 |
+| `agents/reviewer.md`          | The PR reviewer — a Claude Code agent definition that orca starts as a subagent. It reviews one PR for issue completion, security, maintainability and bugs, and posts its findings as one review that only comments: it never approves, never requests changes, and never pushes or merges. |
 | `scripts/gh-watch.sh`         | Polls a repo's open issues and PRs every 30s (`gh issue list` plus `gh pr list`); exits on any change that a second fetch confirms. Its exit re-invokes orca as a harness task-notification, giving ~30s change detection, ~35s on the poll that sees the change. On a project whose tracker is Linear, it also polls the team's open Linear issues. Enforces one watcher per repo via a pidfile, with `--status`, `--takeover` and `--ignore` modes; `--ignore` records the issue/PR numbers and Linear identifiers orca currently owns, so its own workers' pushes and comments do not wake it. |
 | `hooks/orca-start-watcher.sh` | SessionStart hook. When the session is orca, it injects a directive telling orca to launch the watcher for the repo resolved from the git remote. No network calls; always exits 0. |
 | `scripts/orca-project.sh`     | Reads one field of the project data file, `.orca/project.json`, and prints it. With no file it answers the defaults (GitHub tracker, repo from the git remote); a broken file is an error, never a default. See [Project data](#project-data). |
@@ -75,16 +76,16 @@ git clone https://github.com/iQonAi/orca.git && cd orca && ./install.sh
 
 Styles:
 
-- **claude** — symlinks the agent, hook, watcher, and project data reader into
-  `~/.claude/{agents,hooks,scripts}` and wires the SessionStart hook into
-  `~/.claude/settings.json` (needs `jq`; prints the snippet to add by hand
-  if `jq` is missing).
+- **claude** — symlinks the orca and `reviewer` agents, hook, watcher, and
+  project data reader into `~/.claude/{agents,hooks,scripts}` and wires the
+  SessionStart hook into `~/.claude/settings.json` (needs `jq`; prints the
+  snippet to add by hand if `jq` is missing).
 - **agents** — **experimental and untested**; for AGENTS.md-convention agents
   (Codex/Cursor/Gemini-class). It installs the watcher to
   `~/.local/bin/gh-watch`, the project data reader to
   `~/.local/bin/orca-project`, and the playbook to `~/.config/orca/AGENTS.md`. The
-  SessionStart hook is Claude-specific and is skipped; launch the watcher
-  yourself per the playbook. The install itself works (the files land; no
+  SessionStart hook and the `reviewer` agent are Claude-specific and are
+  skipped; launch the watcher yourself per the playbook. The install itself works (the files land; no
   hook is wired), but orca has never been run under any of those harnesses.
   The playbook depends on these Claude Code features, and each needs a
   working equivalent before this style can be considered supported:
@@ -262,7 +263,7 @@ teardown that needs the network is broken by design.
 
 Removes:
 
-- `~/.claude/{agents/orca.md,hooks/orca-start-watcher.sh,scripts/gh-watch.sh,scripts/orca-project.sh}`
+- `~/.claude/{agents/orca.md,agents/reviewer.md,hooks/orca-start-watcher.sh,scripts/gh-watch.sh,scripts/orca-project.sh}`
 - `~/.local/bin/gh-watch`, `~/.local/bin/orca-project` and
   `~/.config/orca/AGENTS.md` (plus
   `~/.config/orca` itself, if empty)
@@ -537,14 +538,16 @@ anything.
 
 ### Issue and PR comments are an instruction channel
 
-`agents/orca.md` defines two signals: an issue **assigned to the bot handle**
-is dispatchable work, and **any `@bot-handle` mention** in an issue or PR
+`agents/orca.md` defines three signals: an issue **assigned to the bot handle**
+is dispatchable work, **any `@bot-handle` mention** in an issue or PR
 comment is "a message TO this orchestrator session; read it and dispatch/act
-accordingly" (`agents/orca.md:163-170`).
+accordingly" (`agents/orca.md:163-170`), and a PR that **requests the bot as a
+reviewer** gets a comment-only review from the `reviewer` agent
+(`agents/orca.md:171-182`).
 
 The playbook tells orca to ignore its own comments and to act only on
 instructions from accounts with write access or better, surfacing the rest in
-the digest (`agents/orca.md:171-178`). That is a prompt instruction, not
+the digest (`agents/orca.md:183-190`). That is a prompt instruction, not
 enforced code: no script in this repo checks the author, so treat it as a
 mitigation, not a boundary. On a public repo, every drive-by commenter is
 still addressing an agent that can run commands on your machine and merge to
@@ -580,9 +583,9 @@ On your machine:
 - Runs `gh-watch.sh` as a long-lived background job polling GitHub every 30s,
   and Linear too on a Linear project (`scripts/gh-watch.sh`).
 - Creates git worktrees and branches under `.claude/worktrees/`, and writes
-  scratch state under `.claude/scratch/` (`agents/orca.md:274-279`).
+  scratch state under `.claude/scratch/` (`agents/orca.md:286-291`).
 - Dispatches subagent workers that edit files and run the project's
-  `build | lint | typecheck | test` commands (`agents/orca.md:286-287`).
+  `build | lint | typecheck | test` commands (`agents/orca.md:300-301`).
 - **Claude-style install only:** `install.sh` symlinks (or copies) the agent,
   hook, and watcher into `~/.claude/` and adds a `SessionStart` hook to
   `~/.claude/settings.json` (`install.sh:78-114`). That is a global change, not
@@ -611,6 +614,9 @@ posts and resolves review threads, requests reviewers, and merges its own PRs.
 The agent frontmatter in `agents/orca.md` sets only `name`, `description`, and
 `model`. It declares no tool restriction, so orca and its workers run with
 whatever tool permissions your Claude Code session already grants.
+`agents/reviewer.md` limits the `reviewer` agent to Read, Grep, Glob and
+Bash. Bash still runs `gh` with the bot's token, so its comment-only,
+read-only role is a prompt instruction too.
 
 ### GitHub token scopes
 
@@ -636,11 +642,13 @@ at prose, not at code that enforces it.
 | Poll open issues and PRs every 30s — number, `updatedAt`, labels only | `scripts/gh-watch.sh:567` — `gh issue list`, `gh pr list`    | read issues and PRs      |
 | Resolve `<owner>/<repo>` from the cwd                            | `scripts/gh-watch.sh:123` — `gh repo view`, when no repo is given; `agents/orca.md:52` reads it with `orca-project.sh github.repo`, which makes no API call | read repo metadata       |
 | Read issue assignees and recent comments each cycle              | `agents/orca.md:166-167`                                           | read issues              |
-| Comment the plan on an issue; set priority and workflow labels   | `agents/orca.md:270-273`                                         | write issues             |
-| Push the worker branch                                           | `agents/orca.md:288`                                             | write repo contents      |
-| Open the PR, post review comments, reply to and resolve threads  | `agents/orca.md:288`, `agents/orca.md:298-302`                   | write pull requests      |
-| Request an external reviewer                                     | `agents/orca.md:294` — `gh api -X POST .../requested_reviewers`  | write pull requests      |
-| Turn on auto-merge for the PR, or turn it off                    | `agents/orca.md:306`, `agents/orca.md:317`                       | write contents and PRs   |
+| List PRs that request the bot as a reviewer each cycle, and who asked | `agents/orca.md:177-179` — `gh pr list --search "review-requested:<login>"`, `gh api .../issues/<n>/events` | read pull requests and issues |
+| Post the `reviewer` agent's comment-only review                  | `agents/reviewer.md` — `gh api -X POST .../pulls/<n>/reviews`, event `COMMENT` | write pull requests      |
+| Comment the plan on an issue; set priority and workflow labels   | `agents/orca.md:282-285`                                         | write issues             |
+| Push the worker branch                                           | `agents/orca.md:302`                                             | write repo contents      |
+| Open the PR, post review comments, reply to and resolve threads  | `agents/orca.md:302`, `agents/orca.md:309-316`                   | write pull requests      |
+| Request an external reviewer                                     | `agents/orca.md:308` — `gh api -X POST .../requested_reviewers`  | write pull requests      |
+| Turn on auto-merge for the PR, or turn it off                    | `agents/orca.md:320`, `agents/orca.md:331`                       | write contents and PRs   |
 
 Net, for the bot's fine-grained token: Metadata: read, Issues: read/write,
 Contents: read/write, Pull requests: read/write — plus Workflows: write if a
@@ -714,11 +722,12 @@ of open issues against the key's Linear rate limit.
 
 ### What gates a merge
 
-The worker lifecycle in `agents/orca.md:292-324` specifies:
+The worker lifecycle in `agents/orca.md:306-339` specifies:
 
-1. An internal review agent is spawned for every PR, checking issue completion,
-   security, maintainability, and bugs. Its findings are posted as PR review
-   comments, so they become resolvable threads.
+1. The `reviewer` agent (`agents/reviewer.md`) is started for every PR,
+   checking issue completion, security, maintainability, and bugs. It posts
+   its findings as one comment-only PR review, so they become resolvable
+   threads.
 2. If the project's `CLAUDE.md` names an external reviewer, that reviewer is
    requested in parallel.
 3. Orca waits for the internal review and every requested external review.
@@ -740,10 +749,10 @@ The worker lifecycle in `agents/orca.md:292-324` specifies:
    signs off. If auto-merge is already on, orca turns it off with
    `gh pr merge <n> --disable-auto`.
 7. On issues, a `needs-info` label means wait; `ready-for-agent` means dispatch
-   without asking (`agents/orca.md:270-273`).
+   without asking (`agents/orca.md:282-285`).
 8. **`HITL` gate:** orca never turns on auto-merge for the PR of a task
    labelled `HITL`. The human merges it, and orca lists the PR in the digest
-   as waiting for a human (`agents/orca.md:323-324`).
+   as waiting for a human (`agents/orca.md:337-338`).
 
 **These gates are prompt instructions, not enforced code.** The executable
 files in this repo are the watcher, the SessionStart hook, the installer, and
@@ -757,14 +766,14 @@ as well as the model follows its playbook.
   GitHub's own enforcement applies to it as to any other client — but that has
   not been tested here. The playbook assumes a rule that needs a human
   approval and merges through auto-merge for that reason
-  (`agents/orca.md:303-324`). The playbook does say never to commit or merge local `main`
-  (`agents/orca.md:288-289`); work always goes through a branch and a PR.
+  (`agents/orca.md:317-338`). The playbook does say never to commit or merge local `main`
+  (`agents/orca.md:302-303`); work always goes through a branch and a PR.
 - **There is no dry-run or approval mode.** No flag, environment variable, or
   setting in this repo makes orca plan without acting, or ask before it
   comments, pushes, or merges. Once running, it acts on its own.
 - **Token cost per cycle is unmeasured.** Every watcher exit re-invokes the
   model, and the poll cadence adapts between 60s and ~1800s depending on
-  activity (`agents/orca.md:187-190`), so cost scales with how busy the repo is.
+  activity (`agents/orca.md:199-202`), so cost scales with how busy the repo is.
   No measured figure is available; tracked in
   [#23](https://github.com/iQonAi/orca/issues/23).
 - **The `agents` install style is untested.** Orca has never been run under a
