@@ -2211,6 +2211,15 @@ wassert 'uninstall: an old copy-mode file with no orca checkout to compare again
 printf '%s' "$OUTL14U" | grep -qF "! cannot verify $IHL14/.claude/agents/orca.md: no checkout here holds agents/orca.md to compare against - left in place" && L14U_SAID=1 || L14U_SAID=0
 wassert 'uninstall: an old copy-mode file with no orca checkout is named as unverified' test "$L14U_SAID" = 1
 
+IHL15="$INST_TMP/legacy15"
+mkdir -p "$IHL15/.local/share" "$IHL15/.local/bin" "$IHL15/.claude/scripts"
+cp -R "$OLD_REPO" "$IHL15/.local/share/orca"
+cp "$OLD_REPO/scripts/gh-watch.sh" "$IHL15/.claude/scripts/gh-watch.sh"
+cp "$OLD_REPO/scripts/gh-watch.sh" "$IHL15/.local/bin/gh-watch"
+HOME="$IHL15" sh "$INSTALL_SH" --uninstall </dev/null >/dev/null 2>&1
+wassert 'uninstall: an old copy-mode gh-watch matching ~/.local/share/orca is removed in both styles' \
+  bash -c "test ! -e '$IHL15/.claude/scripts/gh-watch.sh' && test ! -e '$IHL15/.local/bin/gh-watch'"
+
 IHL5="$INST_TMP/legacy5"
 mkdir -p "$IHL5"
 OUTL5="$(ORCA_STYLE=agents HOME="$IHL5" sh "$INSTALL_SH" </dev/null 2>&1)"

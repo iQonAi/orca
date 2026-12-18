@@ -448,13 +448,15 @@ installer_made() { # $1 dst, $2 source path inside the repo
   [ -f "$1" ] || return 1
   # No checkout to compare against (piped uninstall on a machine that has
   # none). Guessing either way is worse than saying so.
-  if [ -n "$YITRO_REPO" ] && [ -f "$YITRO_REPO/$2" ]; then
-    cmp -s "$YITRO_REPO/$2" "$1" 2>/dev/null
-  elif [ -n "$LEGACY_REPO" ] && [ -f "$LEGACY_REPO/$2" ]; then
-    cmp -s "$LEGACY_REPO/$2" "$1" 2>/dev/null
-  else
-    return 2
-  fi
+  compared=
+  for repo in "$YITRO_REPO" "$LEGACY_REPO"; do
+    if [ -n "$repo" ] && [ -f "$repo/$2" ]; then
+      cmp -s "$repo/$2" "$1" 2>/dev/null && return 0
+      compared=1
+    fi
+  done
+  [ -z "$compared" ] || return 1
+  return 2
 }
 
 remove_installed() { # $1 dst, $2 source path inside the repo
