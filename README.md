@@ -256,40 +256,6 @@ yitro cannot add these itself, even with your explicit go-ahead in chat.
 Editing its own permission grants is a hard safety boundary, and it holds
 regardless of conversational approval. Add them by hand.
 
-### Upgrading from orca
-
-This project was called orca. If you installed orca, run the yitro
-installer from [Install](#install). An old orca checkout installs orca
-again, so do not run `./install.sh` from it. The yitro installer then:
-
-- removes the old orca files it installed: the `orca` launcher,
-  `orca-project`, the `orca` and `orca-reviewer` agents, and the
-  `orca-start-watcher.sh` hook with its `settings.json` entry;
-- moves `~/.config/orca` to `~/.config/yitro` when `~/.config/yitro` does
-  not exist yet, and renames `orca.env` in it to `yitro.env`.
-
-Start sessions with `yitro` from now on. A session started earlier with
-`orca` still counts as the one that holds its repository, so `yitro` does
-not start a second one beside it.
-
-In each project, move the project data file to its new place and commit it:
-
-```sh
-mkdir -p .yitro && git mv .orca/project.json .yitro/project.json
-```
-
-If the project has a `.orca/orca.env`, move it to `.yitro/yitro.env` and
-add `.yitro/yitro.env` to the project's `.gitignore`. Until you move them,
-yitro still reads the old files and prints a one-line notice each time.
-
-Environment variables named `ORCA_*` still work: when only `ORCA_X` is
-set, yitro uses it and prints a notice. Rename them to `YITRO_*`. When both
-are set, `YITRO_X` wins. `./install.sh --restore` lists and restores runs
-from both `~/.orca-backups/` and `~/.yitro-backups/`. The old checkout at
-`~/.local/share/orca` stays; delete it if you want it gone.
-
-Old links to `github.com/iQonAi/orca` redirect to `github.com/iQonAi/yitro`.
-
 ### Uninstall
 
 ```sh
