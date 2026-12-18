@@ -4455,6 +4455,21 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   orca_said "init: a file on origin's main is named" 'origin/main already has .yitro/project.json'
   orca_not_said "init: a file on origin's main is refused before any question" 'name ['
 
+  P_I10="$P_TMP/init-stale-legacy"
+  p_init_repo "$P_I10"
+  git -C "$P_I10" checkout -q -b elsewhere
+  mkdir -p "$P_I10/.orca"
+  printf '%s\n' '{"version":1,"name":"Old","tracker":"github","github":{"repo":"octocat/proj"}}' >"$P_I10/.orca/project.json"
+  git -C "$P_I10" add .orca/project.json
+  p_commit "$P_I10" 'add legacy project data'
+  git -C "$P_I10" push -q origin elsewhere:main
+  git -C "$P_I10" checkout -q main
+  git -C "$P_I10" branch -q -D elsewhere
+  run_init "$P_I10" $'\n\n\n'
+  wassert "init: a legacy file on origin's main exits 1" test "$ORCA_RC" -eq 1
+  orca_said "init: a legacy file on origin's main is named" 'origin/main already has .orca/project.json'
+  orca_not_said "init: a legacy file on origin's main is refused before any question" 'name ['
+
   P_I9="$P_TMP/init-legacy"
   p_init_repo "$P_I9"
   mkdir -p "$P_I9/.orca"
