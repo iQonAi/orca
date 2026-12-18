@@ -2154,6 +2154,14 @@ else
   printf 'skip: install: piped ORCA_* fallback (git unavailable)\n'
 fi
 
+if command -v git >/dev/null 2>&1 && git -C "$REPO_ROOT" rev-parse --git-dir >/dev/null 2>&1; then
+  for f in yitro.env .yitro/yitro.env orca.env .orca/orca.env; do
+    wassert ".gitignore: $f is ignored" git -C "$REPO_ROOT" check-ignore -q --no-index "$f"
+  done
+else
+  printf 'skip: .gitignore cases (no git checkout)\n'
+fi
+
 # ---------------------------------------------------------------------------
 # install.sh --uninstall — reverses the install, and only the install
 #
