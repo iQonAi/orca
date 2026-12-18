@@ -1507,7 +1507,7 @@ wassert 'install: claude style exits 0' test "$RC1" -eq 0
 wassert 'install: agent symlink points into the repo' \
   test "$(readlink "$IH1/.claude/agents/orca.md")" = "$REPO_ROOT/agents/orca.md"
 wassert 'install: reviewer agent symlink points into the repo' \
-  test "$(readlink "$IH1/.claude/agents/reviewer.md")" = "$REPO_ROOT/agents/reviewer.md"
+  test "$(readlink "$IH1/.claude/agents/orca-reviewer.md")" = "$REPO_ROOT/agents/orca-reviewer.md"
 wassert 'install: hook and watcher installed' \
   bash -c "test -e '$IH1/.claude/hooks/orca-start-watcher.sh' && test -e '$IH1/.claude/scripts/gh-watch.sh'"
 wassert 'install: SessionStart hook wired exactly once' \
@@ -1761,7 +1761,7 @@ if command -v git >/dev/null 2>&1; then
   mkdir -p "$ORIGIN/agents" "$ORIGIN/hooks" "$ORIGIN/scripts" "$ORIGIN/bin"
   cp "$INSTALL_SH" "$ORIGIN/install.sh"
   cp "$REPO_ROOT/agents/orca.md" "$ORIGIN/agents/orca.md"
-  cp "$REPO_ROOT/agents/reviewer.md" "$ORIGIN/agents/reviewer.md"
+  cp "$REPO_ROOT/agents/orca-reviewer.md" "$ORIGIN/agents/orca-reviewer.md"
   cp "$HOOKS_DIR/orca-start-watcher.sh" "$ORIGIN/hooks/orca-start-watcher.sh"
   cp "$WATCH_SCRIPT" "$ORIGIN/scripts/gh-watch.sh"
   cp "$LAUNCHER" "$ORIGIN/bin/orca"
@@ -2015,7 +2015,7 @@ wassert 'uninstall: claude style exits 0' test "$RCU1" -eq 0
 # -e is false for a DANGLING symlink, so -L is asserted too: a link left
 # pointing at a removed checkout would otherwise read as "gone".
 wassert 'uninstall: every installed file is gone, with no dangling link left' \
-  bash -c "for f in agents/orca.md agents/reviewer.md hooks/orca-start-watcher.sh scripts/gh-watch.sh; do
+  bash -c "for f in agents/orca.md agents/orca-reviewer.md hooks/orca-start-watcher.sh scripts/gh-watch.sh; do
              test ! -e '$IH6/.claude'/\$f || exit 1; test ! -L '$IH6/.claude'/\$f || exit 1
            done"
 wassert 'uninstall: the SessionStart hook is unwired' \
@@ -2074,7 +2074,7 @@ wassert 'uninstall: exits 0 with user-owned files at install paths' test "$RCU3"
 wassert 'uninstall: a user-edited file at an install path is NOT removed' \
   bash -c "grep -q 'my own agent' '$IH8/.claude/agents/orca.md'"
 wassert 'uninstall: an untouched copy-mode reviewer agent is removed' \
-  bash -c "test ! -e '$IH8/.claude/agents/reviewer.md'"
+  bash -c "test ! -e '$IH8/.claude/agents/orca-reviewer.md'"
 wassert 'uninstall: a symlink pointing outside an orca checkout is NOT removed' \
   test "$(readlink "$IH8/.claude/scripts/gh-watch.sh")" = /dev/null
 printf '%s' "$OUTU3" | grep -qF "left alone: $IH8/.claude/agents/orca.md" &&
@@ -2966,7 +2966,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   orca_said 'launcher: --check resolves the repo from an SSH origin and reports the permission' \
     'ok: repo: octocat/hello-world (orca-bot has admin access)'
   orca_said 'launcher: --check reports the installed files' \
-    "ok: install: claude style; playbook, hook, watcher and project reader in place under $L_HOME/.claude"
+    "ok: install: claude style; playbook, reviewer agent, hook, watcher and project reader in place under $L_HOME/.claude"
   orca_said 'launcher: --check reports the wired hook' "ok: install: SessionStart hook wired in $L_HOME/.claude/settings.json"
   orca_said 'launcher: --check reports no other instance' 'ok: instance: no other orca running for octocat/hello-world'
   orca_said 'launcher: --check says all checks passed' 'all checks passed'
@@ -3132,6 +3132,14 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   ORCA_ENV=(CLAUDE_HOME="$L_CH_DANGLING")
   run_orca "$REPO_SSH" --check
   orca_said 'launcher: a missing installed file is named' "fail: install: $L_CH_DANGLING/scripts/gh-watch.sh is missing"
+  L_CH_NOREVIEWER="$L_TMP/ch-noreviewer"
+  ORCA_STYLE=claude HOME="$L_HOME" CLAUDE_HOME="$L_CH_NOREVIEWER" ORCA_BIN="$L_OBIN" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
+  rm -f "$L_CH_NOREVIEWER/agents/orca-reviewer.md"
+  ORCA_ENV=(CLAUDE_HOME="$L_CH_NOREVIEWER")
+  run_orca "$REPO_SSH" --check
+  wassert 'launcher: a claude install without the reviewer agent fails --check' test "$ORCA_RC" -eq 1
+  orca_said 'launcher: the missing reviewer agent is named' \
+    "fail: install: $L_CH_NOREVIEWER/agents/orca-reviewer.md is missing"
   L_CH_NOHOOK="$L_TMP/ch-nohook"
   ORCA_STYLE=claude HOME="$L_HOME" CLAUDE_HOME="$L_CH_NOHOOK" ORCA_BIN="$L_OBIN" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
   printf '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"mine.sh"}]}]}}\n' >"$L_CH_NOHOOK/settings.json"
@@ -3141,7 +3149,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   orca_said 'launcher: the missing hook entry is named' \
     "fail: install: no SessionStart hook for orca-start-watcher.sh in $L_CH_NOHOOK/settings.json"
   orca_said 'launcher: the installed files pass beside the missing hook entry' \
-    "ok: install: claude style; playbook, hook, watcher and project reader in place under $L_CH_NOHOOK"
+    "ok: install: claude style; playbook, reviewer agent, hook, watcher and project reader in place under $L_CH_NOHOOK"
   # a hand-wired entry with extra keys still counts, as it does for install.sh
   printf '{"hooks":{"SessionStart":[{"matcher":"","hooks":[{"type":"command","command":"%s/hooks/orca-start-watcher.sh","timeout":10}]}]}}\n' \
     "$L_CH_NOHOOK" >"$L_CH_NOHOOK/settings.json"

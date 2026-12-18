@@ -670,11 +670,11 @@ check_file() {
 case "$style" in
   claude)
     files_ok=1
-    for f in "$CH/agents/orca.md" "$CH/hooks/orca-start-watcher.sh" "$CH/scripts/gh-watch.sh" "$CH/scripts/orca-project.sh"; do
+    for f in "$CH/agents/orca.md" "$CH/agents/orca-reviewer.md" "$CH/hooks/orca-start-watcher.sh" "$CH/scripts/gh-watch.sh" "$CH/scripts/orca-project.sh"; do
       check_file "$f" || files_ok=0
     done
     if [ "$files_ok" = 1 ]; then
-      ok "install: claude style; playbook, hook, watcher and project reader in place under $CH"
+      ok "install: claude style; playbook, reviewer agent, hook, watcher and project reader in place under $CH"
     fi
     # Wired means an entry whose hooks[].command is the hook path, in either
     # spelling the installer knows (install.sh wire_claude_hook): the ~ form
