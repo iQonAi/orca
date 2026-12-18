@@ -2137,6 +2137,15 @@ YITRO_STYLE=claude HOME="$IHL3" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
 wassert 'install: ~/.config/orca is not moved when ~/.config/yitro exists' \
   bash -c "grep -q old '$IHL3/.config/orca/token' && grep -q new '$IHL3/.config/yitro/token'"
 
+IHL10="$INST_TMP/legacy10"
+mkdir -p "$IHL10/.config/orca"
+printf 'screen-reader prefs\n' >"$IHL10/.config/orca/user-settings.conf"
+OUTL10="$(YITRO_STYLE=agents HOME="$IHL10" sh "$INSTALL_SH" </dev/null 2>&1)"
+wassert 'install: a ~/.config/orca with no orca files in it is not moved' \
+  bash -c "grep -q 'screen-reader prefs' '$IHL10/.config/orca/user-settings.conf' && test ! -e '$IHL10/.config/yitro/user-settings.conf'"
+printf '%s' "$OUTL10" | grep -qF "left alone: $IHL10/.config/orca (holds no orca token, orca.env, sessions or AGENTS.md)" && L10_SAID=1 || L10_SAID=0
+wassert 'install: a ~/.config/orca with no orca files in it is named as left alone' test "$L10_SAID" = 1
+
 IHL4="$INST_TMP/legacy4"
 mkdir -p "$IHL4/.local/share" "$IHL4/.claude/agents" "$IHL4/.claude/hooks"
 cp -R "$OLD_REPO" "$IHL4/.local/share/orca"

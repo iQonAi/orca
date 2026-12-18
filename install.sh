@@ -260,7 +260,12 @@ retire_legacy() {
 }
 
 migrate_config() {
-  if [ ! -d "$HOME/.config/orca" ] || [ -L "$HOME/.config/orca" ] ||
+  [ -d "$HOME/.config/orca" ] || return 0
+  if [ -z "$1" ]; then
+    echo "    left alone: $HOME/.config/orca (holds no orca token, orca.env, sessions or AGENTS.md)"
+    return 0
+  fi
+  if [ -L "$HOME/.config/orca" ] ||
     [ -e "$HOME/.config/yitro" ] || [ -L "$HOME/.config/yitro" ]; then
     return 0
   fi
@@ -373,10 +378,16 @@ install_launcher() {
 
 retire_orca() {
   BIN="${YITRO_BIN:-$HOME/.local/bin}"
+  orcas_config=
+  for f in token orca.env sessions AGENTS.md; do
+    if [ -e "$HOME/.config/orca/$f" ] || [ -L "$HOME/.config/orca/$f" ]; then
+      orcas_config=1
+    fi
+  done
   retire_legacy "$BIN/orca" bin/orca
   retire_legacy "$BIN/orca-project" scripts/orca-project.sh
   retire_legacy "$HOME/.config/orca/AGENTS.md" agents/orca.md
-  migrate_config
+  migrate_config "$orcas_config"
 }
 
 # --- uninstall ---------------------------------------------------------------
