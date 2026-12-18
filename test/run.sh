@@ -2026,6 +2026,15 @@ else
   printf 'skip: install: pinned YITRO_REF (git unavailable)\n'
 fi
 
+IHU1="$INST_TMP/url-default"
+mkdir -p "$IHU1/home" "$IHU1/stub"
+printf '#!/bin/sh\nexit 1\n' >"$IHU1/stub/git"
+chmod +x "$IHU1/stub/git"
+OUTU1D="$(cd "$INST_TMP" && env -u YITRO_URL -u ORCA_URL PATH="$IHU1/stub:$PATH" \
+  YITRO_STYLE=claude HOME="$IHU1/home" sh <"$INSTALL_SH" 2>&1)"
+printf '%s' "$OUTU1D" | grep -qxF 'could not clone yitro v0.2.0 from https://github.com/iQonAi/yitro.git' && U1D_SAID=1 || U1D_SAID=0
+wassert 'install: a piped install clones from https://github.com/iQonAi/yitro.git by default' test "$U1D_SAID" = 1
+
 OLD_REPO="$INST_TMP/old-orca"
 mkdir -p "$OLD_REPO/agents" "$OLD_REPO/hooks" "$OLD_REPO/scripts" "$OLD_REPO/bin"
 for f in agents/orca.md agents/orca-reviewer.md hooks/orca-start-watcher.sh scripts/orca-project.sh scripts/gh-watch.sh bin/orca install.sh; do
