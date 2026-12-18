@@ -767,9 +767,10 @@ The worker lifecycle in `agents/yitro.md:311-346` specifies:
    as waiting for a human (`agents/yitro.md:345-346`).
 
 **These gates are prompt instructions, not enforced code.** The executable
-files in this repo are the watcher, the SessionStart hook, the installer, and
-the test suite — none of them observe or block a merge. The gates hold exactly
-as well as the model follows its playbook.
+files in this repo are the launcher, the watcher, the project data reader, the
+SessionStart hook, and the installer. None of them observes or blocks a merge,
+and neither does the test suite. The gates hold exactly as well as the model
+follows its playbook.
 
 ### Not verified, not implemented
 

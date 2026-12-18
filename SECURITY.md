@@ -40,11 +40,14 @@ holds the detail. In short:
   access is enough to comment. On a public repository that is anyone with a
   GitHub account. Run yitro on private repositories only. See
   [Issue and PR comments are an instruction channel](README.md#issue-and-pr-comments-are-an-instruction-channel).
-- **The executable files in this repository are four scripts:** the watcher
-  (`scripts/gh-watch.sh`), the SessionStart hook
-  (`hooks/yitro-start-watcher.sh`), the installer (`install.sh`), and the test
-  suite (`test/run.sh`). The installer wires only the first two into your
-  session. The playbook `agents/yitro.md` is prose that the model follows. See
+- **The executable files in this repository are five scripts:** the launcher
+  (`bin/yitro`), the watcher (`scripts/gh-watch.sh`), the project data reader
+  (`scripts/yitro-project.sh`), the SessionStart hook
+  (`hooks/yitro-start-watcher.sh`), and the installer (`install.sh`). The test
+  suite (`test/run.sh`) is not executable; it runs with `bash test/run.sh`.
+  The installer puts the first four in place, and the hook is the only one
+  it wires into your Claude Code session. The playbook `agents/yitro.md` is
+  prose that the model follows. See
   [What gates a merge](README.md#what-gates-a-merge) and
   [What yitro can do](README.md#what-yitro-can-do).
 - **Merge gates are prompt instructions, not enforced code.** Review, thread
