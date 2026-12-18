@@ -18,7 +18,7 @@
 #                      PR with it; see yitro_init below
 #   Anything else is passed through to claude.
 #
-# Yitro acts as a GitHub account of its own. On success GH_TOKEN and the git
+# yitro acts as a GitHub account of its own. On success GH_TOKEN and the git
 # author/committer identity are exported and claude replaces this process:
 # gh, git, the watcher and every worker inherit them. Every check runs before
 # the launch is decided, so one run names every failure; nothing else on the

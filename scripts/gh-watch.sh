@@ -382,11 +382,11 @@ if [ -n "$project_root" ] && { [ -e "$project_file" ] || [ -L "$project_file" ];
     exit 1
   }
   if [ "$tracker" = linear ]; then
-    linear_team="$(sh "$reader" linear.team)" || {
+    linear_team="$(sh "$reader" linear.team 2>/dev/null)" || {
       echo "could not read linear.team from $project_file"
       exit 1
     }
-    linear_project="$(sh "$reader" linear.project)" || {
+    linear_project="$(sh "$reader" linear.project 2>/dev/null)" || {
       echo "could not read linear.project from $project_file"
       exit 1
     }

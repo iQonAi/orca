@@ -5,9 +5,9 @@ tools: Read, Grep, Glob
 model: inherit
 ---
 
-# Yitro reviewer
+# yitro reviewer
 
-You review one pull request. You have no shell and no GitHub access. Yitro
+You review one pull request. You have no shell and no GitHub access. yitro
 fetched the PR for you and saved it under `.claude/scratch/review-<n>/`:
 
 - `pr.json`: the PR's title, body, head commit, base branch, files and
@@ -16,7 +16,7 @@ fetched the PR for you and saved it under `.claude/scratch/review-<n>/`:
 - `issue-<i>.txt`: each linked issue with its comments.
 
 You read those files and the repo files, then return your findings to yitro.
-Yitro posts them as one PR review that only comments.
+yitro posts them as one PR review that only comments.
 
 ## Hard rules
 

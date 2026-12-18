@@ -128,8 +128,8 @@ run_watcher 0 'run_in_background' \
 run_watcher 0 'octocat/hello-world' \
   'inject: yitro session (HTTPS remote) normalizes to owner/repo' \
   "{\"agent_type\":\"yitro\",\"cwd\":\"$REPO_HTTPS\"}"
-run_watcher 0 'Yitro watcher autostart' \
-  'inject: directive opens with "Yitro watcher autostart"' \
+run_watcher 0 'yitro watcher autostart' \
+  'inject: directive opens with "yitro watcher autostart"' \
   "{\"agent_type\":\"yitro\",\"cwd\":\"$REPO_SSH\"}"
 
 run_watcher 0 EMPTY \
@@ -1429,6 +1429,8 @@ run_lin 0 'IQONAI-28 Todo|alice|c1|2026-11-16T09:00:00.000Z bug,p1' \
   "$LIN_OLD_DIR" 'octocat/lin-old' "$REPLY" "$LIN_KEY"
 wassert 'gh-watch: a legacy .orca/project.json alone prints the move notice' \
   bash -c '[[ "$1" == *"yitro: reading legacy .orca/project.json; move it to .yitro/project.json"* ]]' _ "$LIN_OUT"
+wassert 'gh-watch: linear: the legacy move notice is printed once' \
+  test "$(printf '%s\n' "$LIN_OUT" | grep -c 'reading legacy')" = 1
 lin_proj "$LIN_OLD_DIR" '{"version":1,"name":"New","tracker":"github","github":{"repo":"octocat/lin-old"}}'
 SEQ_LOLD="$GH_TMP/seq-lin-old-gh"
 printf '%s\n' '7 2026-11-16T10:00:00Z' '7 2026-11-16T10:01:00Z' '7 2026-11-16T10:01:00Z' >"$SEQ_LOLD"
@@ -3407,9 +3409,9 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   orca_said 'launcher: a --check after -- is passed through to claude' 'stub claude argv: [--agent] [yitro] [--check]'
   orca_not_said 'launcher: a --check after -- is not a check run' 'all checks passed'
   wait_record_gone
-  ORCA_ENV=(YITRO_GIT_NAME='Yitro Bot' YITRO_GIT_EMAIL=yitro@example.invalid)
+  ORCA_ENV=(YITRO_GIT_NAME='yitro bot' YITRO_GIT_EMAIL=yitro@example.invalid)
   run_orca "$REPO_SSH"
-  orca_said 'launcher: YITRO_GIT_NAME overrides the git name' 'GIT_COMMITTER_NAME=Yitro Bot'
+  orca_said 'launcher: YITRO_GIT_NAME overrides the git name' 'GIT_COMMITTER_NAME=yitro bot'
   orca_said 'launcher: YITRO_GIT_EMAIL overrides the git email' 'GIT_AUTHOR_EMAIL=yitro@example.invalid'
   wait_record_gone
   ORCA_ENV=(ORCA_STUB_PERM=read)

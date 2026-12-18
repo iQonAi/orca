@@ -74,7 +74,7 @@ name="$(printf '%s' "$repo_path" | awk -F/ '{ print $NF }')"
 [ -n "$owner" ] && [ -n "$name" ] || exit 0
 repo="${owner}/${name}"
 
-context="Yitro watcher autostart: this is the yitro orchestrator session in
+context="yitro watcher autostart: this is the yitro orchestrator session in
 repo \`${repo}\`. As a first action, launch \`~/.claude/scripts/gh-watch.sh ${repo}\`
 as a background job (run_in_background) so its exit re-invokes you on any
 issue/comment/label change. Do NOT pre-check with pgrep — the script holds a
