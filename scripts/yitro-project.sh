@@ -11,9 +11,9 @@
 # with a notice on stderr. It is committed with the project, so it never holds
 # a secret:
 #
-#   { "version": 1, "name": "Devbox", "tracker": "linear",
-#     "github": { "repo": "iQonAi/devbox-control-plane" },
-#     "linear": { "team": "IQONAI", "project": "Devbox" },
+#   { "version": 1, "name": "yitro", "tracker": "linear",
+#     "github": { "repo": "iQonAi/yitro" },
+#     "linear": { "team": "YITRO", "project": "yitro" },
 #     "persistent": true }
 #
 #   version         1, required
