@@ -389,7 +389,11 @@ login; it ignores the shell's `GH_TOKEN` and every `YITRO_GIT_NAME` and
 `yitro --conversational` turns persistent mode off for one session, even when
 `.yitro/project.json` sets `persistent` to `true`. In persistent mode yitro
 posts its questions on the tracker instead of waiting for an answer in the
-terminal. Anything else on the command line is passed through to `claude`.
+terminal. When the project file is broken, the launcher prints a notice with
+the reason and starts yitro with persistent mode off; `yitro --check` prints
+the same notice. Put yitro's own options (`--check`, `--repo`, `--identity`,
+`--conversational`) first: the first argument yitro does not know, and
+everything after it, is passed through to `claude`.
 
 On session start the hook injects the watcher directive; yitro launches
 `gh-watch.sh <owner>/<repo>` as a background job and begins its cycle:

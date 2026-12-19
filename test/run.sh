@@ -3471,7 +3471,37 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   yitro_said 'launcher: --conversational wins over persistent true' 'YITRO_PERSISTENT=0'
   yitro_said 'launcher: --conversational is not passed to claude' 'stub claude argv: [--agent] [yitro]'$'\n'
   wait_record_gone
-  rm -f "$L_PROJ_FILE"
+  printf '%s\n' '{"version":1,"name":"Hello","tracker":"github","github":{"repo":"octocat/hello-world"},"persistent":"yes"}' >"$L_PROJ_FILE"
+  YITRO_ENV=(YITRO_STUB_SHOW=YITRO_PERSISTENT)
+  run_yitro "$REPO_SSH"
+  wassert 'launcher: a broken project file does not block the launch' test "$YITRO_RC" -eq 0
+  yitro_said 'launcher: a broken project file exports 0' 'YITRO_PERSISTENT=0'
+  yitro_said 'launcher: a broken project file prints a notice that names the file' \
+    'yitro: .yitro/project.json is broken (persistent must be true or false, not "yes"); starting in conversational mode'
+  wait_record_gone
+  run_yitro "$REPO_SSH" --check
+  wassert 'launcher: --check passes over a broken project file' test "$YITRO_RC" -eq 0
+  yitro_said 'launcher: --check prints the broken project file notice' 'yitro: .yitro/project.json is broken ('
+  yitro_said 'launcher: --check over a broken project file says all checks passed' 'all checks passed'
+  printf '%s\n' '{"version":1,"name":"Hello","tracker":"github","github":{"repo":"octocat/hello-world"},"persistent":false}' >"$L_PROJ_FILE"
+  YITRO_ENV=(YITRO_STUB_SHOW=YITRO_PERSISTENT YITRO_PERSISTENT=1)
+  run_yitro "$REPO_SSH"
+  yitro_said 'launcher: YITRO_PERSISTENT=1 in the environment does not override persistent false' 'YITRO_PERSISTENT=0'
+  wait_record_gone
+  printf '%s\n' YITRO_PERSISTENT=1 >"$L_PROJ_ENV"
+  chmod 600 "$L_PROJ_ENV"
+  YITRO_ENV=(YITRO_STUB_SHOW=YITRO_PERSISTENT)
+  run_yitro "$REPO_SSH"
+  yitro_said 'launcher: YITRO_PERSISTENT=1 in the project env file does not override persistent false' 'YITRO_PERSISTENT=0'
+  wait_record_gone
+  rm -f "$L_PROJ_FILE" "$L_PROJ_ENV"
+  L_NOGIT_P="$L_TMP/nogit-persistent"
+  mkdir -p "$L_NOGIT_P"
+  YITRO_ENV=(YITRO_STUB_SHOW=YITRO_PERSISTENT)
+  run_yitro "$L_NOGIT_P" --repo octocat/hello-world
+  wassert 'launcher: a launch outside a git checkout with --repo goes ahead' test "$YITRO_RC" -eq 0
+  yitro_said 'launcher: persistent mode is on outside a git checkout' 'YITRO_PERSISTENT=1'
+  wait_record_gone
 
   # 2. env: the env file is optional, held to the token's mode rule, parsed as
   # literal KEY=value lines, and loses to a variable already set

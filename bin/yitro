@@ -19,7 +19,8 @@
 #   --help             usage
 #   init               write .yitro/project.json for this checkout and open a
 #                      PR with it; see yitro_init below
-#   Anything else is passed through to claude.
+#   yitro's own options come first: the first argument it does not know, and
+#   everything after it, is passed through to claude.
 #
 # yitro acts as a GitHub account of its own. On success GH_TOKEN and the git
 # author/committer identity are exported and claude replaces this process:
@@ -66,8 +67,10 @@
 #
 # YITRO_PERSISTENT is exported with them: 0 with --conversational, else 1
 # or 0 from the persistent field of .yitro/project.json, read by the project
-# data reader, and 1 outside a git checkout. A project file the reader
-# rejects stops the launch with its reason.
+# data reader during the checks, and 1 outside a git checkout. A project file
+# the reader rejects is not a failed check: the launcher prints a notice with
+# the reader's reason, exports 0 and launches as usual, and --check prints
+# the same notice.
 #
 # Checks, in order (each prints `ok:` or `fail:` with the reason):
 #   1. tools     gh, git, jq, claude and printenv on PATH
@@ -155,7 +158,8 @@ claude --agent yitro. Every check runs before the launch is decided.
                      the persistent field of .yitro/project.json says
   --help             this text
 
-Anything else is passed through to claude.
+yitro's own options come first: the first argument it does not know, and
+everything after it, is passed through to claude.
 
 yitro init asks for the project's values (name, tracker, GitHub repo, and the
 Linear team and project for the linear tracker), proposing defaults from the
@@ -800,6 +804,23 @@ else
   fail "instance: not checked (no repo)"
 fi
 
+YITRO_PERSISTENT=1
+if [ "$style" = claude ]; then reader="$CH/scripts/yitro-project.sh"; else reader="$BIN/yitro-project"; fi
+if [ "$CONVERSATIONAL" = 1 ]; then
+  YITRO_PERSISTENT=0
+elif [ -n "$proj_root" ] && [ -f "$reader" ]; then
+  if persistent=$(sh "$reader" persistent 2>&1); then
+    [ "${persistent##*"$NL"}" = true ] || YITRO_PERSISTENT=0
+  else
+    YITRO_PERSISTENT=0
+    reason=${persistent##*"$NL"}
+    reason=${reason#yitro-project.sh: }
+    reason=${reason#"$proj_root/$PROJECT_FILE: "}
+    reason=${reason#"$proj_root/$LEGACY_PROJECT_FILE: "}
+    echo "yitro: $PROJECT_FILE is broken ($reason); starting in conversational mode" >&2
+  fi
+fi
+
 # --- decide ------------------------------------------------------------------
 if [ "$FAILS" -gt 0 ]; then
   if [ "$CHECK" = 1 ]; then
@@ -815,18 +836,6 @@ if [ "$CHECK" = 1 ]; then
 fi
 
 # --- launch ------------------------------------------------------------------
-if [ "$CONVERSATIONAL" = 1 ]; then
-  YITRO_PERSISTENT=0
-elif [ -z "$proj_root" ]; then
-  YITRO_PERSISTENT=1
-else
-  if [ "$style" = claude ]; then reader="$CH/scripts/yitro-project.sh"; else reader="$BIN/yitro-project"; fi
-  persistent=$(sh "$reader" persistent) || {
-    echo "yitro: could not read persistent from the project file; not launching yitro" >&2
-    exit 1
-  }
-  if [ "$persistent" = true ]; then YITRO_PERSISTENT=1; else YITRO_PERSISTENT=0; fi
-fi
 mkdir -p "$SESSIONS_DIR" 2>/dev/null
 if ! printf '%s\n' "$$" >"$record" 2>/dev/null; then
   echo "yitro: could not write the session record $record" >&2
