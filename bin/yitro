@@ -3,7 +3,8 @@
 # yitro - launcher. Runs the preflight checks, exports the bot's GitHub
 # identity and execs `claude --agent yitro`.
 #
-# Usage: yitro [--check] [--repo owner/repo] [--identity <login>] [claude args...]
+# Usage: yitro [--check] [--repo owner/repo] [--identity <login>]
+#              [--conversational] [claude args...]
 #        yitro init
 #   --check            run the checks, print the results, exit 0/1; launch
 #                      nothing, write nothing
@@ -13,10 +14,13 @@
 #                      stored accounts, else the bot token when it belongs
 #                      to <login>; ignore GH_TOKEN from the environment and
 #                      YITRO_GIT_NAME and YITRO_GIT_EMAIL from every source
+#   --conversational   turn persistent mode off for this session: export
+#                      YITRO_PERSISTENT=0 whatever the project file says
 #   --help             usage
 #   init               write .yitro/project.json for this checkout and open a
 #                      PR with it; see yitro_init below
-#   Anything else is passed through to claude.
+#   yitro's own options come first: the first argument it does not know, and
+#   everything after it, is passed through to claude.
 #
 # yitro acts as a GitHub account of its own. On success GH_TOKEN and the git
 # author/committer identity are exported and claude replaces this process:
@@ -60,6 +64,13 @@
 # The values are exported just before claude replaces this process, never
 # put on a command line, and never printed; the launcher's own settings (YITRO_TOKEN_FILE, YITRO_STYLE,
 # ...) are read from the environment only.
+#
+# YITRO_PERSISTENT is exported with them: 0 with --conversational, else 1
+# or 0 from the persistent field of .yitro/project.json, read by the project
+# data reader during the checks, and 1 outside a git checkout. A project file
+# the reader rejects is not a failed check: the launcher prints a notice with
+# the reader's reason, exports 0 and launches as usual, and --check prints
+# the same notice.
 #
 # Checks, in order (each prints `ok:` or `fail:` with the reason):
 #   1. tools     gh, git, jq, claude and printenv on PATH
@@ -125,7 +136,8 @@ LEGACY_PROJECT_FILE=.orca/project.json
 
 usage() {
   cat <<EOF
-usage: yitro [--check] [--repo owner/repo] [--identity <login>] [claude args...]
+usage: yitro [--check] [--repo owner/repo] [--identity <login>]
+             [--conversational] [claude args...]
        yitro init
 
 Runs the preflight checks, exports the bot's GitHub identity and execs
@@ -142,9 +154,12 @@ claude --agent yitro. Every check runs before the launch is decided.
                      GH_TOKEN from the environment, and YITRO_GIT_NAME and
                      YITRO_GIT_EMAIL from any source, are ignored: git
                      commits as <login>
+  --conversational   turn persistent mode off for this session, whatever
+                     the persistent field of .yitro/project.json says
   --help             this text
 
-Anything else is passed through to claude.
+yitro's own options come first: the first argument it does not know, and
+everything after it, is passed through to claude.
 
 yitro init asks for the project's values (name, tracker, GitHub repo, and the
 Linear team and project for the linear tracker), proposing defaults from the
@@ -354,9 +369,11 @@ fi
 CHECK=0
 REPO=
 IDENTITY=
+CONVERSATIONAL=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --check) CHECK=1 ;;
+    --conversational) CONVERSATIONAL=1 ;;
     --repo)
       if [ $# -lt 2 ]; then
         echo "yitro: --repo needs owner/repo" >&2
@@ -787,6 +804,23 @@ else
   fail "instance: not checked (no repo)"
 fi
 
+YITRO_PERSISTENT=1
+if [ "$style" = claude ]; then reader="$CH/scripts/yitro-project.sh"; else reader="$BIN/yitro-project"; fi
+if [ "$CONVERSATIONAL" = 1 ]; then
+  YITRO_PERSISTENT=0
+elif [ -n "$proj_root" ] && [ -f "$reader" ]; then
+  if persistent=$(sh "$reader" persistent 2>&1); then
+    [ "${persistent##*"$NL"}" = true ] || YITRO_PERSISTENT=0
+  else
+    YITRO_PERSISTENT=0
+    reason=${persistent##*"$NL"}
+    reason=${reason#yitro-project.sh: }
+    reason=${reason#"$proj_root/$PROJECT_FILE: "}
+    reason=${reason#"$proj_root/$LEGACY_PROJECT_FILE: "}
+    echo "yitro: $PROJECT_FILE is broken ($reason); starting in conversational mode" >&2
+  fi
+fi
+
 # --- decide ------------------------------------------------------------------
 if [ "$FAILS" -gt 0 ]; then
   if [ "$CHECK" = 1 ]; then
@@ -843,7 +877,7 @@ GIT_AUTHOR_NAME=${git_name:-$login}
 GIT_AUTHOR_EMAIL=${git_email:-$uid+$login@users.noreply.github.com}
 GIT_COMMITTER_NAME=$GIT_AUTHOR_NAME
 GIT_COMMITTER_EMAIL=$GIT_AUTHOR_EMAIL
-export GH_TOKEN GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
+export GH_TOKEN GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL YITRO_PERSISTENT
 # After GH_TOKEN and the git identity are resolved and exported, so a file
 # line cannot replace them. printenv sees exported variables only, not the
 # launcher's own. The first line for a key wins.

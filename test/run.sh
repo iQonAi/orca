@@ -3452,6 +3452,57 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   yitro_not_said 'launcher: a refused launch execs nothing' 'stub claude'
   wassert 'launcher: a refused launch writes no session record' test ! -e "$L_RECORD"
 
+  # persistent mode: on by default, off from the project file or for one
+  # session with --conversational, which wins over the file
+  L_PROJ_FILE="$(git -C "$REPO_SSH" rev-parse --show-toplevel)/.yitro/project.json"
+  YITRO_ENV=(YITRO_STUB_SHOW=YITRO_PERSISTENT)
+  run_yitro "$REPO_SSH"
+  yitro_said 'launcher: persistent mode is on without a project file' 'YITRO_PERSISTENT=1'
+  wait_record_gone
+  mkdir -p "${L_PROJ_FILE%/*}"
+  printf '%s\n' '{"version":1,"name":"Hello","tracker":"github","github":{"repo":"octocat/hello-world"},"persistent":false}' >"$L_PROJ_FILE"
+  YITRO_ENV=(YITRO_STUB_SHOW=YITRO_PERSISTENT)
+  run_yitro "$REPO_SSH"
+  yitro_said 'launcher: persistent false in the project file exports 0' 'YITRO_PERSISTENT=0'
+  wait_record_gone
+  printf '%s\n' '{"version":1,"name":"Hello","tracker":"github","github":{"repo":"octocat/hello-world"},"persistent":true}' >"$L_PROJ_FILE"
+  YITRO_ENV=(YITRO_STUB_SHOW=YITRO_PERSISTENT)
+  run_yitro "$REPO_SSH" --conversational
+  yitro_said 'launcher: --conversational wins over persistent true' 'YITRO_PERSISTENT=0'
+  yitro_said 'launcher: --conversational is not passed to claude' 'stub claude argv: [--agent] [yitro]'$'\n'
+  wait_record_gone
+  printf '%s\n' '{"version":1,"name":"Hello","tracker":"github","github":{"repo":"octocat/hello-world"},"persistent":"yes"}' >"$L_PROJ_FILE"
+  YITRO_ENV=(YITRO_STUB_SHOW=YITRO_PERSISTENT)
+  run_yitro "$REPO_SSH"
+  wassert 'launcher: a broken project file does not block the launch' test "$YITRO_RC" -eq 0
+  yitro_said 'launcher: a broken project file exports 0' 'YITRO_PERSISTENT=0'
+  yitro_said 'launcher: a broken project file prints a notice that names the file' \
+    'yitro: .yitro/project.json is broken (persistent must be true or false, not "yes"); starting in conversational mode'
+  wait_record_gone
+  run_yitro "$REPO_SSH" --check
+  wassert 'launcher: --check passes over a broken project file' test "$YITRO_RC" -eq 0
+  yitro_said 'launcher: --check prints the broken project file notice' 'yitro: .yitro/project.json is broken ('
+  yitro_said 'launcher: --check over a broken project file says all checks passed' 'all checks passed'
+  printf '%s\n' '{"version":1,"name":"Hello","tracker":"github","github":{"repo":"octocat/hello-world"},"persistent":false}' >"$L_PROJ_FILE"
+  YITRO_ENV=(YITRO_STUB_SHOW=YITRO_PERSISTENT YITRO_PERSISTENT=1)
+  run_yitro "$REPO_SSH"
+  yitro_said 'launcher: YITRO_PERSISTENT=1 in the environment does not override persistent false' 'YITRO_PERSISTENT=0'
+  wait_record_gone
+  printf '%s\n' YITRO_PERSISTENT=1 >"$L_PROJ_ENV"
+  chmod 600 "$L_PROJ_ENV"
+  YITRO_ENV=(YITRO_STUB_SHOW=YITRO_PERSISTENT)
+  run_yitro "$REPO_SSH"
+  yitro_said 'launcher: YITRO_PERSISTENT=1 in the project env file does not override persistent false' 'YITRO_PERSISTENT=0'
+  wait_record_gone
+  rm -f "$L_PROJ_FILE" "$L_PROJ_ENV"
+  L_NOGIT_P="$L_TMP/nogit-persistent"
+  mkdir -p "$L_NOGIT_P"
+  YITRO_ENV=(YITRO_STUB_SHOW=YITRO_PERSISTENT)
+  run_yitro "$L_NOGIT_P" --repo octocat/hello-world
+  wassert 'launcher: a launch outside a git checkout with --repo goes ahead' test "$YITRO_RC" -eq 0
+  yitro_said 'launcher: persistent mode is on outside a git checkout' 'YITRO_PERSISTENT=1'
+  wait_record_gone
+
   # 2. env: the env file is optional, held to the token's mode rule, parsed as
   # literal KEY=value lines, and loses to a variable already set
   run_yitro "$REPO_SSH" --check
@@ -3989,7 +4040,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   # usage
   run_yitro "$REPO_SSH" --help
   wassert 'launcher: --help exits 0' test "$YITRO_RC" -eq 0
-  yitro_said 'launcher: --help prints the usage' 'usage: yitro [--check] [--repo owner/repo] [--identity <login>] [claude args...]'
+  yitro_said 'launcher: --help prints the usage' 'usage: yitro [--check] [--repo owner/repo] [--identity <login>]'$'\n''             [--conversational] [claude args...]'
   yitro_not_said 'launcher: --help runs no check' 'ok:'
   run_yitro "$REPO_SSH" --repo
   wassert 'launcher: --repo without a value exits 2' test "$YITRO_RC" -eq 2
@@ -4131,6 +4182,16 @@ reader_fails 'reader: linear.team is not set for a GitHub file' "$P_GH" linear.t
   'linear.team is not set (the tracker is github)'
 mkdir -p "$P_GH/sub/dir"
 reader_ok 'reader: finds the file at the git root from a subdirectory' "$P_GH/sub/dir" name Hello
+reader_ok 'reader: a file without persistent gives true' "$P_GH" persistent true
+P_PERS="$P_TMP/persistent"
+p_repo "$P_PERS"
+p_file "$P_PERS" '{"version":1,"name":"Hello","tracker":"github","github":{"repo":"octocat/hello-world"},"persistent":true}'
+reader_ok 'reader: persistent true gives true' "$P_PERS" persistent true
+p_file "$P_PERS" '{"version":1,"name":"Hello","tracker":"github","github":{"repo":"octocat/hello-world"},"persistent":false}'
+reader_ok 'reader: persistent false gives false' "$P_PERS" persistent false
+p_file "$P_PERS" '{"version":1,"name":"Hello","tracker":"github","github":{"repo":"octocat/hello-world"},"persistent":"yes"}'
+reader_fails 'reader: persistent "yes" fails' "$P_PERS" persistent 'persistent must be true or false, not "yes"'
+reader_fails 'reader: persistent "yes" fails a read of another field' "$P_PERS" name 'persistent must be true or false'
 
 # a valid Linear file, with and without a project
 P_LIN="$P_TMP/linear"
@@ -4152,6 +4213,7 @@ p_repo "$P_NONE"
 reader_ok 'reader: no file defaults the tracker to github' "$P_NONE" tracker github
 reader_ok 'reader: no file takes github.repo from the origin remote' "$P_NONE" github.repo octocat/proj
 reader_ok 'reader: no file takes the name from the repository' "$P_NONE" name proj
+reader_ok 'reader: no file defaults persistent to true' "$P_NONE" persistent true
 reader_fails 'reader: no file leaves linear.team unset' "$P_NONE" linear.team 'linear.team is not set'
 P_NOREMOTE="$P_TMP/noremote"
 mkdir -p "$P_NOREMOTE"
