@@ -600,12 +600,12 @@ On your machine:
   `build | lint | typecheck | test` commands (`agents/yitro.md:305-306`).
 - **Claude-style install only:** `install.sh` symlinks (or copies) the agent,
   hook, and watcher into `~/.claude/` and adds a `SessionStart` hook to
-  `~/.claude/settings.json` (`install.sh:275-345`). That is a global change, not
+  `~/.claude/settings.json` (`install.sh:297-369`). That is a global change, not
   a per-project one: the hook is invoked on every Claude Code session start, in
   every project. It exits immediately unless the session is the yitro agent
   (`hooks/yitro-start-watcher.sh:53`) — in any other session it makes no network
   call and spawns nothing. The agents-style install wires no hook at all
-  (`install.sh:347-357`).
+  (`install.sh:371-381`).
 - The default install symlinks rather than copies (`YITRO_MODE=link`,
   `install.sh:238-250`), so what runs is the clone at `~/.local/share/yitro`.
   The piped installer clones it at `YITRO_REF` (a release tag, `v0.2.0` by
