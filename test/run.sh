@@ -2999,10 +2999,10 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-[ -n "${ORCA_STUB_CALLS:-}" ] && printf '%s\n' "${args[*]}" >>"$ORCA_STUB_CALLS"
+[ -n "${YITRO_STUB_CALLS:-}" ] && printf '%s\n' "${args[*]}" >>"$YITRO_STUB_CALLS"
 if [ "${args[0]-} ${args[1]-}" = 'auth status' ]; then
   body=
-  for pair in ${ORCA_STUB_ACCOUNTS-}; do
+  for pair in ${YITRO_STUB_ACCOUNTS-}; do
     body="$body${body:+,}{\"login\":\"${pair%%=*}\",\"state\":\"success\"}"
   done
   body="{\"hosts\":{\"github.com\":[$body]}}"
@@ -3015,7 +3015,7 @@ if [ "${args[0]-} ${args[1]-}" = 'auth token' ]; then
     printf '%s\n' "$GH_TOKEN"
     exit 0
   fi
-  for pair in ${ORCA_STUB_ACCOUNTS-}; do
+  for pair in ${YITRO_STUB_ACCOUNTS-}; do
     if [ "${pair%%=*}" = "${args[3]-}" ]; then
       printf '%s\n' "${pair#*=}"
       exit 0
@@ -3026,19 +3026,19 @@ if [ "${args[0]-} ${args[1]-}" = 'auth token' ]; then
 fi
 stub_login=orca-bot
 stub_id=424242
-if [ -n "${ORCA_STUB_TOKEN2-}" ] && [ "${GH_TOKEN-}" = "$ORCA_STUB_TOKEN2" ]; then
+if [ -n "${YITRO_STUB_TOKEN2-}" ] && [ "${GH_TOKEN-}" = "$YITRO_STUB_TOKEN2" ]; then
   stub_login=human
   stub_id=777
-elif [ "${GH_TOKEN-}" != "${ORCA_STUB_TOKEN-}" ]; then
+elif [ "${GH_TOKEN-}" != "${YITRO_STUB_TOKEN-}" ]; then
   echo "gh: HTTP 401: Bad credentials (https://api.github.com/${args[1]-})" >&2
   exit 1
 fi
 case "${args[0]-} ${args[1]-}" in
   'api user')
     body="{\"login\":\"$stub_login\",\"id\":$stub_id}"
-    [ -n "${ORCA_STUB_WARN:-}" ] && printf '%s\n' "$ORCA_STUB_WARN" >&2
+    [ -n "${YITRO_STUB_WARN:-}" ] && printf '%s\n' "$YITRO_STUB_WARN" >&2
     ;;
-  api\ repos/*/collaborators/"$stub_login"/permission) body="{\"permission\":\"${ORCA_STUB_PERM:-admin}\"}" ;;
+  api\ repos/*/collaborators/"$stub_login"/permission) body="{\"permission\":\"${YITRO_STUB_PERM:-admin}\"}" ;;
   'pr create')
     pr_repo=
     for ((i = 2; i < ${#args[@]}; i++)); do
@@ -3061,19 +3061,19 @@ printf '\n'
 for v in GH_TOKEN GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL; do
   printf '%s=%s\n' "$v" "${!v-unset}"
 done
-for v in ${ORCA_STUB_SHOW-}; do
+for v in ${YITRO_STUB_SHOW-}; do
   printf '%s=%s\n' "$v" "${!v-unset}"
 done
-if [ -n "${ORCA_STUB_RAW-}" ] && [ -r "/proc/$$/environ" ]; then
+if [ -n "${YITRO_STUB_RAW-}" ] && [ -r "/proc/$$/environ" ]; then
   while IFS= read -r -d '' kv; do
-    for v in $ORCA_STUB_RAW; do
+    for v in $YITRO_STUB_RAW; do
       [[ "$kv" == "$v="* ]] && printf 'raw %s\n' "$kv"
     done
   done <"/proc/$$/environ"
 fi
-if [ -n "${ORCA_STUB_HOLD:-}" ]; then
+if [ -n "${YITRO_STUB_HOLD:-}" ]; then
   trap 'kill "$sp" 2>/dev/null; exit 0' TERM INT
-  sleep "$ORCA_STUB_HOLD" &
+  sleep "$YITRO_STUB_HOLD" &
   sp=$!
   wait "$sp"
 fi
@@ -3103,7 +3103,7 @@ run_yitro() {
   local cwd="$1"
   shift
   YITRO_OUT="$(cd "$cwd" && env -i HOME="$L_HOME" XDG_CONFIG_HOME="$L_HOME/.config" YITRO_BIN="$L_OBIN" \
-    PATH="$L_PATH" ORCA_STUB_TOKEN=ghp_stubtoken ${YITRO_ENV[@]+"${YITRO_ENV[@]}"} \
+    PATH="$L_PATH" YITRO_STUB_TOKEN=ghp_stubtoken ${YITRO_ENV[@]+"${YITRO_ENV[@]}"} \
     sh "$LAUNCHER" "$@" 2>&1)"
   YITRO_RC=$?
   YITRO_ENV=()
@@ -3195,7 +3195,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   chmod 644 "$L_TOK644"
   L_CALLS="$L_TMP/gh-calls"
   : >"$L_CALLS"
-  YITRO_ENV=(YITRO_TOKEN_FILE="$L_TOK644" ORCA_STUB_CALLS="$L_CALLS")
+  YITRO_ENV=(YITRO_TOKEN_FILE="$L_TOK644" YITRO_STUB_CALLS="$L_CALLS")
   run_yitro "$REPO_SSH" --check
   wassert 'launcher: a 0644 token file fails --check' test "$YITRO_RC" -eq 1
   yitro_said 'launcher: a 0644 token file is refused with its mode' "fail: token: $L_TOK644 is mode 644, not 0600"
@@ -3234,7 +3234,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   yitro_said 'launcher: an empty token file is named' "fail: token: $L_TOKEMPTY is empty"
   # the stub accepts ghp_stubtoken only: told to expect another, it answers
   # 401 - which also proves GH_TOKEN was set from the file
-  YITRO_ENV=(ORCA_STUB_TOKEN=ghp_somethingelse)
+  YITRO_ENV=(YITRO_STUB_TOKEN=ghp_somethingelse)
   run_yitro "$REPO_SSH" --check
   wassert 'launcher: a token gh rejects fails --check' test "$YITRO_RC" -eq 1
   yitro_said 'launcher: a failed gh api user is named with the gh error' \
@@ -3243,12 +3243,12 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
     "fail: repo: octocat/hello-world; the bot's permission was not checked (identity check failed)"
   # gh's stderr is merged into the parsed output: a warning printed beside a
   # success must not become the git identity
-  YITRO_ENV=(ORCA_STUB_WARN='! Warning: this token expires in 3 days')
+  YITRO_ENV=(YITRO_STUB_WARN='! Warning: this token expires in 3 days')
   run_yitro "$REPO_SSH" --check
   wassert 'launcher: a gh warning beside a successful api user fails --check' test "$YITRO_RC" -eq 1
   yitro_said 'launcher: a gh warning beside a successful api user is named' 'fail: identity: unexpected gh api user output'
   yitro_not_said 'launcher: a gh warning beside a successful api user names no login' 'ok: running as'
-  YITRO_ENV=(ORCA_STUB_WARN='! Warning: this token expires in 3 days')
+  YITRO_ENV=(YITRO_STUB_WARN='! Warning: this token expires in 3 days')
   run_yitro "$REPO_SSH"
   wassert 'launcher: a gh warning beside a successful api user refuses the launch' test "$YITRO_RC" -eq 1
   yitro_not_said 'launcher: a gh warning beside a successful api user reaches no git identity' 'GIT_AUTHOR_EMAIL='
@@ -3256,7 +3256,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   # numeric: the login's own shape is what catches it, before it can reach
   # the permission API path or the git identity
   : >"$L_CALLS"
-  YITRO_ENV=(ORCA_STUB_WARN='deprecated' ORCA_STUB_CALLS="$L_CALLS")
+  YITRO_ENV=(YITRO_STUB_WARN='deprecated' YITRO_STUB_CALLS="$L_CALLS")
   run_yitro "$REPO_SSH" --check
   wassert 'launcher: a spaceless gh warning beside a successful api user fails --check' test "$YITRO_RC" -eq 1
   yitro_said 'launcher: a spaceless gh warning beside a successful api user is named' \
@@ -3264,18 +3264,18 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   yitro_not_said 'launcher: a spaceless gh warning beside a successful api user names no login' 'ok: running as'
   wassert 'launcher: a spaceless gh warning beside a successful api user reaches no permission call' \
     bash -c "! grep -q collaborators '$L_CALLS'"
-  YITRO_ENV=(ORCA_STUB_WARN='deprecated')
+  YITRO_ENV=(YITRO_STUB_WARN='deprecated')
   run_yitro "$REPO_SSH"
   wassert 'launcher: a spaceless gh warning beside a successful api user refuses the launch' test "$YITRO_RC" -eq 1
   yitro_not_said 'launcher: a spaceless gh warning beside a successful api user reaches no git identity' 'GIT_AUTHOR_EMAIL='
 
   # 4. repo: the permission must be write or better; no origin is named
-  YITRO_ENV=(ORCA_STUB_PERM=read)
+  YITRO_ENV=(YITRO_STUB_PERM=read)
   run_yitro "$REPO_SSH" --check
   wassert 'launcher: permission read fails --check' test "$YITRO_RC" -eq 1
   yitro_said 'launcher: permission read is named with what is needed' \
     'fail: repo: orca-bot has read access on octocat/hello-world; write, maintain or admin is needed'
-  YITRO_ENV=(ORCA_STUB_PERM=write)
+  YITRO_ENV=(YITRO_STUB_PERM=write)
   run_yitro "$REPO_SSH" --check
   wassert 'launcher: permission write passes' test "$YITRO_RC" -eq 0
   yitro_said 'launcher: permission write is reported' 'ok: repo: octocat/hello-world (orca-bot has write access)'
@@ -3287,13 +3287,13 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   # a --repo value that is not owner/repo is refused before it can reach an
   # API path: no permission call is made with it
   : >"$L_CALLS"
-  YITRO_ENV=(ORCA_STUB_CALLS="$L_CALLS")
+  YITRO_ENV=(YITRO_STUB_CALLS="$L_CALLS")
   run_yitro "$REPO_SSH" --check --repo ../x
   wassert 'launcher: --repo ../x fails --check' test "$YITRO_RC" -eq 1
   yitro_said 'launcher: --repo ../x is named as not owner/repo' "fail: repo: '../x' is not owner/repo"
   wassert 'launcher: --repo ../x never reaches the permission API' bash -c "! grep -q collaborators '$L_CALLS'"
   : >"$L_CALLS"
-  YITRO_ENV=(ORCA_STUB_CALLS="$L_CALLS")
+  YITRO_ENV=(YITRO_STUB_CALLS="$L_CALLS")
   run_yitro "$REPO_SSH" --check --repo a/b/c
   wassert 'launcher: --repo a/b/c fails --check' test "$YITRO_RC" -eq 1
   yitro_said 'launcher: --repo a/b/c is named as not owner/repo' "fail: repo: 'a/b/c' is not owner/repo"
@@ -3391,7 +3391,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   yitro_said 'launcher: YITRO_GIT_NAME overrides the git name' 'GIT_COMMITTER_NAME=yitro bot'
   yitro_said 'launcher: YITRO_GIT_EMAIL overrides the git email' 'GIT_AUTHOR_EMAIL=yitro@example.invalid'
   wait_record_gone
-  YITRO_ENV=(ORCA_STUB_PERM=read)
+  YITRO_ENV=(YITRO_STUB_PERM=read)
   run_yitro "$REPO_SSH"
   wassert 'launcher: a failed check refuses the launch (exit 1)' test "$YITRO_RC" -eq 1
   yitro_said 'launcher: a refused launch says so' '1 check(s) failed; not launching yitro'
@@ -3411,7 +3411,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   wassert 'launcher: a 0600 env file with comments and blank lines passes --check' test "$YITRO_RC" -eq 0
   yitro_said 'launcher: a 0600 env file is reported with its mode' "ok: env: $L_ENV (mode 0600)"
   yitro_not_said 'launcher: --check never prints an env file value' 'lin_secret'
-  YITRO_ENV=(ORCA_STUB_SHOW='LINEAR_API_KEY ORCA_T_EQ ORCA_T_SUB ORCA_T_MISSING')
+  YITRO_ENV=(YITRO_STUB_SHOW='LINEAR_API_KEY ORCA_T_EQ ORCA_T_SUB ORCA_T_MISSING')
   run_yitro "$REPO_SSH"
   yitro_said 'launcher: an env file key is exported to claude' 'LINEAR_API_KEY=lin_secret'
   yitro_said 'launcher: an env file value splits on the first = and keeps its spaces' 'ORCA_T_EQ=a=b c'
@@ -3420,7 +3420,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   yitro_said 'launcher: with no GH_TOKEN in a file the token file is used' 'GH_TOKEN=ghp_stubtoken'
   yitro_said 'launcher: a commented-out key is not exported' 'ORCA_T_MISSING=unset'
   wait_record_gone
-  YITRO_ENV=(LINEAR_API_KEY=lin_fromenv ORCA_STUB_SHOW=LINEAR_API_KEY)
+  YITRO_ENV=(LINEAR_API_KEY=lin_fromenv YITRO_STUB_SHOW=LINEAR_API_KEY)
   run_yitro "$REPO_SSH"
   yitro_said 'launcher: a variable already in the environment wins over the env file' 'LINEAR_API_KEY=lin_fromenv'
   wait_record_gone
@@ -3451,7 +3451,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   YITRO_ENV=(YITRO_ENV_FILE="$L_ENVCR")
   run_yitro "$REPO_SSH" --check
   yitro_said 'launcher: a 0400 env file passes with its own mode' "ok: env: $L_ENVCR (mode 0400)"
-  YITRO_ENV=(YITRO_ENV_FILE="$L_ENVCR" ORCA_STUB_SHOW='ORCA_T_CR ORCA_T_LAST')
+  YITRO_ENV=(YITRO_ENV_FILE="$L_ENVCR" YITRO_STUB_SHOW='ORCA_T_CR ORCA_T_LAST')
   run_yitro "$REPO_SSH"
   yitro_said 'launcher: a CRLF env file line is exported without the CR' 'ORCA_T_CR=crlf'$'\n'
   yitro_said 'launcher: an env file last line with no newline is exported' 'ORCA_T_LAST=last'
@@ -3477,7 +3477,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   printf '%s\n' mode=m_file repo=r_file token=t_file line=l_file key=k_file k=k2_file keep=kp_file \
     ORCA_T_DUP=first ORCA_T_DUP=second >"$L_ENVNAMES"
   chmod 600 "$L_ENVNAMES"
-  YITRO_ENV=(YITRO_ENV_FILE="$L_ENVNAMES" ORCA_STUB_SHOW='mode repo token line key k keep ORCA_T_DUP')
+  YITRO_ENV=(YITRO_ENV_FILE="$L_ENVNAMES" YITRO_STUB_SHOW='mode repo token line key k keep ORCA_T_DUP')
   run_yitro "$REPO_SSH"
   yitro_said 'launcher: an env file key named mode is exported' 'mode=m_file'
   yitro_said 'launcher: an env file key named repo is exported' 'repo=r_file'
@@ -3508,7 +3508,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   L_ENVRK="$L_TMP/env-foo"
   printf '%s\n' FOO=hello >"$L_ENVRK"
   chmod 600 "$L_ENVRK"
-  YITRO_ENV=(YITRO_ENV_FILE="$L_ENVRK" ORCA_STUB_SHOW=FOO)
+  YITRO_ENV=(YITRO_ENV_FILE="$L_ENVRK" YITRO_STUB_SHOW=FOO)
   run_yitro "$REPO_SSH" --foo=bar x=y
   wassert 'launcher: FOO=hello launches' test "$YITRO_RC" -eq 0
   yitro_said 'launcher: FOO=hello reaches claude' 'FOO=hello'
@@ -3523,7 +3523,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   chmod +x "$L_ENVSPY/env"
   : >"$L_TMP/envspy.log"
   printf '%s\n' LINEAR_API_KEY=lin_argv >"$L_ENVRK"
-  YITRO_ENV=(YITRO_ENV_FILE="$L_ENVRK" PATH="$L_ENVSPY:$L_PATH" ORCA_STUB_SHOW=LINEAR_API_KEY)
+  YITRO_ENV=(YITRO_ENV_FILE="$L_ENVRK" PATH="$L_ENVSPY:$L_PATH" YITRO_STUB_SHOW=LINEAR_API_KEY)
   run_yitro "$REPO_SSH"
   yitro_said 'launcher: a file value reaches claude through the environment' 'LINEAR_API_KEY=lin_argv'
   wassert 'launcher: a file value is never on a command line' bash -c "! grep -q lin_argv '$L_TMP/envspy.log'"
@@ -3547,18 +3547,18 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   run_yitro "$REPO_SSH" --check
   wassert 'launcher: a 0600 project env file passes --check' test "$YITRO_RC" -eq 0
   yitro_said 'launcher: a 0600 project env file is reported with its mode' "ok: env: $L_PROJ_ENV (mode 0600)"
-  YITRO_ENV=(ORCA_STUB_SHOW='LINEAR_API_KEY ORCA_T_MONLY')
+  YITRO_ENV=(YITRO_STUB_SHOW='LINEAR_API_KEY ORCA_T_MONLY')
   run_yitro "$REPO_SSH"
   yitro_said 'launcher: the project env file wins over the machine env file' 'LINEAR_API_KEY=lin_project'
   yitro_said 'launcher: a machine env file key the project file lacks is still exported' 'ORCA_T_MONLY=m_file'
   wait_record_gone
-  YITRO_ENV=(LINEAR_API_KEY=lin_shell ORCA_STUB_SHOW=LINEAR_API_KEY)
+  YITRO_ENV=(LINEAR_API_KEY=lin_shell YITRO_STUB_SHOW=LINEAR_API_KEY)
   run_yitro "$REPO_SSH"
   yitro_said 'launcher: the environment wins over both env files' 'LINEAR_API_KEY=lin_shell'
   wait_record_gone
   # a GH_TOKEN from the environment whose login is not the bot's gets a
   # warn: line; --identity <login> ignores the environment's identity values
-  YITRO_ENV=(GH_TOKEN=ghp_human ORCA_STUB_TOKEN2=ghp_human)
+  YITRO_ENV=(GH_TOKEN=ghp_human YITRO_STUB_TOKEN2=ghp_human)
   run_yitro "$REPO_SSH" --check
   wassert 'launcher: a non-bot GH_TOKEN in the environment still passes --check' test "$YITRO_RC" -eq 0
   yitro_said 'launcher: a non-bot GH_TOKEN in the environment is warned about' \
@@ -3568,12 +3568,12 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   run_yitro "$REPO_SSH" --check
   yitro_said 'launcher: the bot GH_TOKEN in the environment is used' 'ok: token: GH_TOKEN from the environment'
   yitro_not_said 'launcher: the bot GH_TOKEN in the environment is not warned about' 'warn:'
-  YITRO_ENV=(GH_TOKEN=ghp_human ORCA_STUB_TOKEN2=ghp_human YITRO_TOKEN_FILE="$L_TMP/absent-token")
+  YITRO_ENV=(GH_TOKEN=ghp_human YITRO_STUB_TOKEN2=ghp_human YITRO_TOKEN_FILE="$L_TMP/absent-token")
   run_yitro "$REPO_SSH" --check
   yitro_said 'launcher: a shell GH_TOKEN with no bot token to compare is warned about' \
     'warn: GH_TOKEN from the environment runs as human, and no bot token was found to compare it with; run yitro --identity <bot login>'
-  YITRO_ENV=(GH_TOKEN=ghp_human ORCA_STUB_TOKEN2=ghp_human YITRO_GIT_NAME='Shell Name' YITRO_GIT_EMAIL=shell@example.invalid
-    ORCA_STUB_SHOW='YITRO_GIT_NAME')
+  YITRO_ENV=(GH_TOKEN=ghp_human YITRO_STUB_TOKEN2=ghp_human YITRO_GIT_NAME='Shell Name' YITRO_GIT_EMAIL=shell@example.invalid
+    YITRO_STUB_SHOW='YITRO_GIT_NAME')
   run_yitro "$REPO_SSH" --identity orca-bot
   wassert 'launcher: --identity with the token file login launches' test "$YITRO_RC" -eq 0
   yitro_said 'launcher: --identity with the token file login skips the shell GH_TOKEN' 'GH_TOKEN=ghp_stubtoken'
@@ -3584,8 +3584,8 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   yitro_said 'launcher: --identity does not pass the shell YITRO_GIT_NAME on' 'YITRO_GIT_NAME=unset'
   yitro_not_said 'launcher: --identity prints no warning' 'warn:'
   wait_record_gone
-  YITRO_ENV=(GH_TOKEN=ghp_stubtoken ORCA_STUB_TOKEN2=ghp_human ORCA_STUB_ACCOUNTS='orca-bot=ghp_other human=ghp_human'
-    YITRO_GIT_NAME='Shell Name' ORCA_STUB_SHOW='YITRO_GIT_NAME')
+  YITRO_ENV=(GH_TOKEN=ghp_stubtoken YITRO_STUB_TOKEN2=ghp_human YITRO_STUB_ACCOUNTS='orca-bot=ghp_other human=ghp_human'
+    YITRO_GIT_NAME='Shell Name' YITRO_STUB_SHOW='YITRO_GIT_NAME')
   run_yitro "$REPO_SSH" --identity human
   wassert 'launcher: --identity with a login in gh accounts launches' test "$YITRO_RC" -eq 0
   yitro_said 'launcher: --identity takes the token gh stores for the login' "ok: token: gh's stored token for human"
@@ -3595,10 +3595,10 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   yitro_said 'launcher: --identity with a login in gh accounts sets the git email' 'GIT_COMMITTER_EMAIL=777+human@users.noreply.github.com'
   yitro_not_said 'launcher: --identity with a login in gh accounts prints no warning' 'warn:'
   wait_record_gone
-  YITRO_ENV=(ORCA_STUB_TOKEN2=ghp_human ORCA_STUB_ACCOUNTS='human=ghp_human')
+  YITRO_ENV=(YITRO_STUB_TOKEN2=ghp_human YITRO_STUB_ACCOUNTS='human=ghp_human')
   run_yitro "$REPO_SSH" --check --identity human
   yitro_not_said 'launcher: --check never prints the token gh stores for the login' 'ghp_human'
-  YITRO_ENV=(ORCA_STUB_TOKEN2=ghp_human ORCA_STUB_ACCOUNTS='orca-bot=ghp_x human=ghp_human')
+  YITRO_ENV=(YITRO_STUB_TOKEN2=ghp_human YITRO_STUB_ACCOUNTS='orca-bot=ghp_x human=ghp_human')
   run_yitro "$REPO_SSH" --check --identity HUMAN
   wassert 'launcher: --identity in another case for a gh account passes --check' test "$YITRO_RC" -eq 0
   yitro_said 'launcher: --identity in another case finds the gh account' "ok: token: gh's stored token for human"
@@ -3610,23 +3610,23 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   run_yitro "$REPO_SSH"
   yitro_said 'launcher: without --identity an env file sets the git author' 'GIT_AUTHOR_NAME=Bot Name'
   wait_record_gone
-  YITRO_ENV=(YITRO_ENV_FILE="$L_ENVGIT" ORCA_STUB_TOKEN2=ghp_human ORCA_STUB_ACCOUNTS='human=ghp_human')
+  YITRO_ENV=(YITRO_ENV_FILE="$L_ENVGIT" YITRO_STUB_TOKEN2=ghp_human YITRO_STUB_ACCOUNTS='human=ghp_human')
   run_yitro "$REPO_SSH" --identity human
   wassert 'launcher: --identity with git values in an env file launches' test "$YITRO_RC" -eq 0
   yitro_said 'launcher: --identity ignores the env file YITRO_GIT_NAME' 'GIT_AUTHOR_NAME=human'
   yitro_said 'launcher: --identity ignores the env file YITRO_GIT_EMAIL' 'GIT_COMMITTER_EMAIL=777+human@users.noreply.github.com'
   yitro_not_said 'launcher: --identity never commits as the env file name' 'Bot Name'
   wait_record_gone
-  YITRO_ENV=(ORCA_STUB_TOKEN2=ghp_human ORCA_STUB_ACCOUNTS='human=ghp_stubtoken')
+  YITRO_ENV=(YITRO_STUB_TOKEN2=ghp_human YITRO_STUB_ACCOUNTS='human=ghp_stubtoken')
   run_yitro "$REPO_SSH" --check --identity human
   wassert 'launcher: a gh token for another login fails --check' test "$YITRO_RC" -eq 1
   yitro_said 'launcher: a gh token for another login is named' "fail: identity: gh's stored token for human runs as orca-bot, not human"
   yitro_not_said 'launcher: a gh token for another login does not run' 'ok: running as'
-  YITRO_ENV=(GH_TOKEN=ghp_human ORCA_STUB_TOKEN2=ghp_human)
+  YITRO_ENV=(GH_TOKEN=ghp_human YITRO_STUB_TOKEN2=ghp_human)
   run_yitro "$REPO_SSH" --check --identity=ORCA-Bot
   wassert 'launcher: --identity in another case passes --check' test "$YITRO_RC" -eq 0
   yitro_said 'launcher: --identity in another case matches the login' 'ok: running as orca-bot'
-  YITRO_ENV=(GH_TOKEN=ghp_human ORCA_STUB_TOKEN2=ghp_human ORCA_STUB_ACCOUNTS='human=ghp_human')
+  YITRO_ENV=(GH_TOKEN=ghp_human YITRO_STUB_TOKEN2=ghp_human YITRO_STUB_ACCOUNTS='human=ghp_human')
   run_yitro "$REPO_SSH" --check --identity nobody
   wassert 'launcher: --identity with an unknown login fails --check' test "$YITRO_RC" -eq 1
   yitro_said 'launcher: --identity with an unknown login is named' 'fail: identity: no token for nobody; add it with: gh auth login'
@@ -3659,23 +3659,23 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   # a GH_TOKEN in an env file replaces the token file, which is then not
   # needed; the stub accepts only the token it is told to expect
   printf '%s\n' GH_TOKEN=ghp_machine >"$L_ENV"
-  YITRO_ENV=(YITRO_TOKEN_FILE="$L_TMP/absent-token" ORCA_STUB_TOKEN=ghp_machine)
+  YITRO_ENV=(YITRO_TOKEN_FILE="$L_TMP/absent-token" YITRO_STUB_TOKEN=ghp_machine)
   run_yitro "$REPO_SSH" --check
   wassert 'launcher: a machine env file GH_TOKEN passes --check without a token file' test "$YITRO_RC" -eq 0
   yitro_said 'launcher: a machine env file GH_TOKEN is named as the token source' "ok: token: GH_TOKEN from $L_ENV"
   yitro_said 'launcher: a machine env file GH_TOKEN reaches GitHub' 'ok: running as orca-bot'
   yitro_not_said 'launcher: --check never prints an env file GH_TOKEN' 'ghp_machine'
-  YITRO_ENV=(ORCA_STUB_TOKEN=ghp_machine)
+  YITRO_ENV=(YITRO_STUB_TOKEN=ghp_machine)
   run_yitro "$REPO_SSH"
   yitro_said 'launcher: a machine env file GH_TOKEN replaces the token file' 'GH_TOKEN=ghp_machine'
   wait_record_gone
   printf '%s\n' GH_TOKEN=ghp_project >"$L_PROJ_ENV"
-  YITRO_ENV=(ORCA_STUB_TOKEN=ghp_project)
+  YITRO_ENV=(YITRO_STUB_TOKEN=ghp_project)
   run_yitro "$REPO_SSH"
   yitro_said 'launcher: a project env file GH_TOKEN is named as the token source' "ok: token: GH_TOKEN from $L_PROJ_ENV"
   yitro_said 'launcher: a project env file GH_TOKEN wins over the machine env file' 'GH_TOKEN=ghp_project'
   wait_record_gone
-  YITRO_ENV=(GH_TOKEN=ghp_shell ORCA_STUB_TOKEN=ghp_shell)
+  YITRO_ENV=(GH_TOKEN=ghp_shell YITRO_STUB_TOKEN=ghp_shell)
   run_yitro "$REPO_SSH"
   yitro_said 'launcher: a GH_TOKEN in the environment is named as the token source' 'ok: token: GH_TOKEN from the environment'
   yitro_said 'launcher: a GH_TOKEN in the environment wins over both env files' 'GH_TOKEN=ghp_shell'
@@ -3690,7 +3690,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   printf '%s\n' GH_TOKEN= YITRO_GIT_NAME= YITRO_GIT_EMAIL= LINEAR_API_KEY= >"$L_PROJ_ENV"
   printf '%s\n' GH_TOKEN=ghp_machine 'YITRO_GIT_NAME=Machine Bot' YITRO_GIT_EMAIL=machine@example.invalid \
     LINEAR_API_KEY=lin_machine >"$L_ENV"
-  YITRO_ENV=(YITRO_TOKEN_FILE="$L_TMP/absent-token" ORCA_STUB_TOKEN=ghp_machine ORCA_STUB_SHOW=LINEAR_API_KEY)
+  YITRO_ENV=(YITRO_TOKEN_FILE="$L_TMP/absent-token" YITRO_STUB_TOKEN=ghp_machine YITRO_STUB_SHOW=LINEAR_API_KEY)
   run_yitro "$REPO_SSH"
   wassert 'launcher: an empty project GH_TOKEN over a machine GH_TOKEN launches' test "$YITRO_RC" -eq 0
   yitro_said 'launcher: an empty project GH_TOKEN leaves the machine GH_TOKEN' 'GH_TOKEN=ghp_machine'
@@ -3752,7 +3752,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   # the record goes when the first exits. exec keeps the pid: the
   # backgrounded subshell IS the launcher IS the stub claude.
   (cd "$REPO_SSH" && exec env -i HOME="$L_HOME" XDG_CONFIG_HOME="$L_HOME/.config" YITRO_BIN="$L_OBIN" PATH="$L_PATH" \
-    ORCA_STUB_TOKEN=ghp_stubtoken ORCA_STUB_HOLD=60 sh "$LAUNCHER") >"$L_TMP/held.out" 2>&1 &
+    YITRO_STUB_TOKEN=ghp_stubtoken YITRO_STUB_HOLD=60 sh "$LAUNCHER") >"$L_TMP/held.out" 2>&1 &
   L_HELD=$!
   disown "$L_HELD" 2>/dev/null || true
   LIVE_YITROS+=("$L_HELD")
@@ -3828,7 +3828,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   wassert 'launcher: --check under XDG_CONFIG_HOME elsewhere creates nothing there' test ! -e "$L_XDG/yitro/sessions"
   L_XDG_RECORD="$L_XDG/yitro/sessions/octocat_hello-world"
   (cd "$REPO_SSH" && exec env -i HOME="$L_HOME" XDG_CONFIG_HOME="$L_XDG" YITRO_BIN="$L_OBIN" PATH="$L_PATH" \
-    ORCA_STUB_TOKEN=ghp_stubtoken ORCA_STUB_HOLD=60 sh "$LAUNCHER") >"$L_TMP/held-xdg.out" 2>&1 &
+    YITRO_STUB_TOKEN=ghp_stubtoken YITRO_STUB_HOLD=60 sh "$LAUNCHER") >"$L_TMP/held-xdg.out" 2>&1 &
   L_HELD_XDG=$!
   disown "$L_HELD_XDG" 2>/dev/null || true
   LIVE_YITROS+=("$L_HELD_XDG")
@@ -3883,7 +3883,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   mkdir -p "${L_PROJ_OLD%/*}"
   printf '%s\n' LINEAR_API_KEY=lin_old >"$L_PROJ_OLD"
   chmod 600 "$L_PROJ_OLD"
-  YITRO_ENV=(ORCA_STUB_SHOW=LINEAR_API_KEY)
+  YITRO_ENV=(YITRO_STUB_SHOW=LINEAR_API_KEY)
   run_yitro "$REPO_SSH"
   yitro_said 'launcher: a legacy .orca/orca.env alone is read' "ok: env: $L_PROJ_OLD (mode 0600)"
   yitro_said 'launcher: a legacy .orca/orca.env alone is exported' 'LINEAR_API_KEY=lin_old'
@@ -3893,7 +3893,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   mkdir -p "${L_PROJ_ENV%/*}"
   printf '%s\n' LINEAR_API_KEY=lin_new >"$L_PROJ_ENV"
   chmod 600 "$L_PROJ_ENV"
-  YITRO_ENV=(ORCA_STUB_SHOW=LINEAR_API_KEY)
+  YITRO_ENV=(YITRO_STUB_SHOW=LINEAR_API_KEY)
   run_yitro "$REPO_SSH"
   yitro_said 'launcher: .yitro/yitro.env wins over .orca/orca.env' 'LINEAR_API_KEY=lin_new'
   yitro_not_said 'launcher: .yitro/yitro.env beside .orca/orca.env prints no notice' 'reading legacy'
@@ -4180,7 +4180,7 @@ p_init_repo() {
 # run_init <dir> <answers> — yitro init with the answers on stdin, as the
 # user's own gh and git identity; gh calls land in <dir>.calls
 run_init() {
-  YITRO_ENV=(GH_TOKEN=ghp_stubtoken ORCA_STUB_CALLS="$1.calls"
+  YITRO_ENV=(GH_TOKEN=ghp_stubtoken YITRO_STUB_CALLS="$1.calls"
     GIT_AUTHOR_NAME=tester GIT_AUTHOR_EMAIL=tester@example.com
     GIT_COMMITTER_NAME=tester GIT_COMMITTER_EMAIL=tester@example.com)
   run_yitro "$1" init <<<"$2"
