@@ -10,11 +10,6 @@ for v in URL REF REPO STYLE MODE BIN; do
 done
 
 YITRO_URL="${YITRO_URL:-https://github.com/iQonAi/yitro.git}"
-# The release the piped install checks out - a tag, so `curl | sh` installs a
-# known version rather than whatever main holds today. Bumped on each release.
-# Overridable: ORCA_REF=main follows the branch head (development).
-# Release tags are cut LIGHTWEIGHT: `clone --depth 1 --branch` of an annotated
-# tag prints a spurious "is not a commit!" warning on every install.
 YITRO_REF="${YITRO_REF:-v0.2.0}"
 
 # Parsed FIRST, before the bootstrap block below. Under `curl | sh -s --
@@ -89,9 +84,6 @@ if [ "$ACTION" != install ]; then
   HOME=$HOME_DIR
 fi
 
-# Trust $0 only when it is a real file: under `curl | sh` $0 is the shell
-# name, and resolving it to the cwd would let any directory that happens to
-# contain agents/orca.md hijack the install source.
 script_dir=
 if [ -f "$0" ]; then
   # SC1007: `CDPATH=` is a deliberate env prefix scoped to this one `cd`, not a
@@ -103,29 +95,12 @@ fi
 if [ -z "$script_dir" ] || [ ! -f "$script_dir/agents/yitro.md" ]; then
   # Piped (or stray copy): bootstrap durable checkout, then re-execute from it.
   YITRO_REPO="${YITRO_REPO:-$HOME/.local/share/yitro}"
-  # A quoted ORCA_REPO="~/x" reaches us with a literal tilde - expand it.
-  # SC2088 fires on the `"~"` and `"~/"*` case PATTERNS. It is spurious there:
-  # a pattern is only ever matched against, never expanded, so there is no
-  # expansion to fix. It sits on the `case` and not on the one branch because
-  # ShellCheck rejects branch-level directives outright (SC1124).
-  # The strip pattern in the second branch is quoted for the same reason the
-  # patterns are: unquoted, `${ORCA_REPO#~/}` tilde-expands its OWN pattern to
-  # `$HOME/`, never strips the literal `~/`, and resolves "~/x" to "$HOME/~/x"
-  # - a directory literally named `~`. test/run.sh covers this case.
   # shellcheck disable=SC2088
   case "$YITRO_REPO" in
     "~") YITRO_REPO="$HOME" ;;
     "~/"*) YITRO_REPO="$HOME/${YITRO_REPO#"~/"}" ;;
   esac
   if [ "$ACTION" != install ]; then
-    # Teardown and restore never fetch and never re-execute. Not fetching,
-    # because uninstall that needs the network (or git) is broken by
-    # design, and because `pull` would mutate the very checkout that
-    # copy-mode provenance compares against - silently turning orca's own
-    # files into "not ours" and leaving them installed. Not re-executing,
-    # because the copy on disk may predate --uninstall and would install.
-    # The checkout is a read-only reference here, nothing more; without
-    # one, links are still verifiable but copies are not.
     [ -f "$YITRO_REPO/agents/yitro.md" ] || YITRO_REPO=
   else
     command -v git >/dev/null 2>&1 || {
@@ -133,27 +108,12 @@ if [ -z "$script_dir" ] || [ ! -f "$script_dir/agents/yitro.md" ]; then
       exit 1
     }
     if [ ! -f "$YITRO_REPO/agents/yitro.md" ]; then
-      # advice.detachedHead off: a clone at a tag is detached by design,
-      # and the note git prints about it is noise in a curl | sh install.
-      # `--` before the positionals: ORCA_URL and ORCA_REF are operator
-      # input, and a value that leads with `-` must reach git as a value,
-      # never as an option (`--upload-pack=<cmd>` runs a command).
       git -c advice.detachedHead=false clone --depth 1 --branch "$YITRO_REF" -- "$YITRO_URL" "$YITRO_REPO" ||
         {
           echo "could not clone yitro $YITRO_REF from $YITRO_URL" >&2
           exit 1
         }
     else
-      # A piped install means "give me the pinned orca" - move the
-      # checkout to ORCA_REF, whatever branch or tag it was left on.
-      # Fetched from ORCA_URL, not from whatever remote the checkout
-      # carries, so an override is honoured and a checkout with no
-      # `origin` still works; the checkout's own remote is left alone.
-      # A tag is fetched with a destination so it lands locally, not
-      # only in FETCH_HEAD: a bare fetch keeps no tag, and the version
-      # line at the end reads it back. A name that is not a tag
-      # (ORCA_REF=main) falls through to a plain fetch. A ref that exists
-      # nowhere fails here, before anything is installed. `--` as above.
       git -C "$YITRO_REPO" fetch -q --depth 1 -- "$YITRO_URL" "+refs/tags/$YITRO_REF:refs/tags/$YITRO_REF" 2>/dev/null ||
         git -C "$YITRO_REPO" fetch -q --depth 1 -- "$YITRO_URL" "$YITRO_REF" ||
         {
@@ -235,7 +195,7 @@ backup() { # move an existing target aside, once-per-run dir
   echo "backup: $1 -> $BACKUP_DST"
 }
 
-install_one() { # $1 src, $2 dst - link by default, ORCA_MODE=copy to copy
+install_one() {
   if [ "${YITRO_MODE:-link}" = link ] && [ -L "$2" ] && [ "$(readlink "$2")" = "$1" ]; then
     echo "    ok: $2 (already linked)"
     return 0
@@ -381,11 +341,6 @@ install_agents() {
 }
 
 install_launcher() {
-  # Both styles: `orca` is how a session is started (it runs the preflight
-  # checks, exports the bot's identity and execs claude --agent orca), and it
-  # lands beside the agents-style watcher. The token it reads,
-  # ~/.config/orca/token, is the user's: never created, backed up or touched
-  # by install, --uninstall or --restore.
   BIN="${YITRO_BIN:-$HOME/.local/bin}"
   mkdir -p "$BIN"
   install_one "$YITRO_REPO/bin/yitro" "$BIN/yitro"
@@ -418,21 +373,11 @@ retire_orca() {
 installer_made() { # $1 dst, $2 source path inside the repo
   #   0 = the installer made this   1 = not ours   2 = cannot tell
   if [ -L "$1" ]; then
-    # link mode: ours only if it points at <an orca checkout>/$2. The
-    # exact-$ORCA_REPO case is the normal install; the suffix case lets a
-    # piped uninstall still recognize a link made from a different
-    # checkout, without accepting a link that merely happens to sit here.
     target=$(readlink "$1")
     if [ -n "$YITRO_REPO" ] && [ "$target" = "$YITRO_REPO/$2" ]; then
       return 0
     fi
     case "$target" in
-      # Anchored at `/`: install only ever writes ABSOLUTE links, and an
-      # unanchored `*/"$2"` would resolve a relative target like
-      # `./agents/orca.md` against the UNINSTALLER's cwd - so a user's
-      # own relative link would be "verified" by the checkout the
-      # command was merely run from, and deleted. Anchoring keeps the
-      # test on the link itself, not on where we happen to stand.
       /*/"$2")
         root=${target%"/$2"}
         if { [ -f "$root/agents/yitro.md" ] || [ -f "$root/agents/orca.md" ]; } && [ -f "$root/install.sh" ]; then
@@ -583,9 +528,6 @@ uninstall_agents() {
   remove_installed "$HOME/.config/yitro/AGENTS.md" agents/yitro.md
   remove_installed "$BIN/orca-project" scripts/orca-project.sh
   remove_installed "$HOME/.config/orca/AGENTS.md" agents/orca.md
-  # Only this directory is orca's own; ~/.claude/* and ~/.local/bin belong to
-  # the user. rmdir (never rm -r) so a non-empty one is left standing - one
-  # holding the launcher's token or session records stays.
   rmdir "$HOME/.config/yitro" 2>/dev/null || true
   rmdir "$HOME/.config/orca" 2>/dev/null || true
 }
@@ -636,12 +578,6 @@ uninstall() {
 }
 
 # --- restore -----------------------------------------------------------------
-#
-# Puts back what install moved aside, from ONE run under ~/.orca-backups/.
-# Opt-in and explicit: uninstall never restores blind (which run would it
-# pick?), so the user names the run, and nothing already at an origin path
-# is ever overwritten. A run made before MANIFEST existed has no record of
-# where its files came from; it is reported, not guessed at.
 
 TAB=$(printf '\t')
 
@@ -678,9 +614,6 @@ restore() {
     list_runs
     return 0
   fi
-  # A directory NAME, never a path: `..`, `x/..` or a leading `/` would
-  # reach a MANIFEST outside ~/.orca-backups/. list_runs never shows a
-  # dotted name (its glob skips them), so nothing valid is refused.
   case "$RESTORE_RUN" in
     */* | .*)
       echo "invalid run name: $RESTORE_RUN (--restore with no argument lists them)" >&2
@@ -700,10 +633,6 @@ restore() {
   echo "Restoring from $run/"
   LEFT=0
   while IFS="$TAB" read -r name origin; do
-    # Fields are checked, not trusted: a name with `/` (or a dotted one)
-    # would read outside the run, and a relative origin would land
-    # wherever --restore happens to be run from. An origin outside $HOME
-    # is fine - a custom CLAUDE_HOME or ORCA_BIN lives there.
     ok=1
     case "$name" in "" | */* | .*) ok=0 ;; esac
     case "$origin" in /*) ;; *) ok=0 ;; esac
@@ -725,9 +654,6 @@ restore() {
       echo "    skipped: exists - $origin"
       continue
     fi
-    # -RP: a backed-up symlink goes back as a symlink and a file as a
-    # file, the inverse of the mv that moved it aside. The parent may be
-    # gone: uninstall rmdirs an emptied ~/.config/orca.
     if mkdir -p "$(dirname -- "$origin")" && cp -RP "$run/$name" "$origin"; then
       echo "    restored: $origin"
     else
