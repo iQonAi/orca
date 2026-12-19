@@ -2119,6 +2119,14 @@ L18_NOTE="! not moved: $IHL18/.config/orca - yitro reads $IHL18/.config/yitro; m
 printf '%s' "$OUTL18" | grep -qF "$L18_NOTE" && L18_SAID=1 || L18_SAID=0
 wassert 'install: a ~/.config/orca orca.env missing from an existing ~/.config/yitro is named' test "$L18_SAID" = 1
 
+IHL20="$INST_TMP/legacy20"
+mkdir -p "$IHL20/.config/orca" "$IHL20/.config/yitro/token"
+printf 'old\n' >"$IHL20/.config/orca/token"
+OUTL20="$(YITRO_STYLE=claude HOME="$IHL20" sh "$INSTALL_SH" </dev/null 2>&1)"
+L20_NOTE="! not moved: $IHL20/.config/orca - yitro reads $IHL20/.config/yitro; move token and orca.env (as yitro.env) there yourself"
+printf '%s' "$OUTL20" | grep -qF "$L20_NOTE" && L20_SAID=1 || L20_SAID=0
+wassert 'install: a folder named token in ~/.config/yitro does not count as a moved token' test "$L20_SAID" = 1
+
 IHL19="$INST_TMP/legacy19"
 mkdir -p "$IHL19/.config/orca" "$IHL19/.config/yitro"
 printf 'old\n' >"$IHL19/.config/orca/token"
