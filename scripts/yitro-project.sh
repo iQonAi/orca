@@ -1,13 +1,14 @@
 #!/bin/sh
 #
-# orca-project.sh - reads one field of the project data file.
+# yitro-project.sh - reads one field of the project data file.
 #
-# Usage: orca-project.sh <field>
+# Usage: yitro-project.sh <field>
 #   field  tracker | name | github.repo | linear.team | linear.project
 #
-# Prints the value on one line and exits 0. The file is .orca/project.json at
-# the git root of the current directory. It is committed with the project, so
-# it never holds a secret:
+# Prints the value on one line and exits 0. The file is .yitro/project.json at
+# the git root of the current directory, else the legacy .orca/project.json
+# with a notice on stderr. It is committed with the project, so it never holds
+# a secret:
 #
 #   { "version": 1, "name": "Devbox", "tracker": "linear",
 #     "github": { "repo": "iQonAi/devbox-control-plane" },
@@ -38,8 +39,9 @@
 
 set -u
 
-PROG=orca-project.sh
-FILE_REL=.orca/project.json
+PROG=yitro-project.sh
+FILE_REL=.yitro/project.json
+LEGACY_REL=.orca/project.json
 
 die() {
   echo "$PROG: $*" >&2
@@ -67,8 +69,13 @@ command -v git >/dev/null 2>&1 || die "git is required"
 root=$(git rev-parse --show-toplevel 2>/dev/null) || root=
 [ -n "$root" ] || die "not inside a git repository"
 file="$root/$FILE_REL"
+if [ ! -e "$file" ] && [ ! -L "$file" ] &&
+  { [ -e "$root/$LEGACY_REL" ] || [ -L "$root/$LEGACY_REL" ]; }; then
+  file="$root/$LEGACY_REL"
+  echo "yitro: reading legacy $LEGACY_REL; move it to $FILE_REL" >&2
+fi
 
-# Same parse as bin/orca and the SessionStart hook: SSH and HTTPS remotes,
+# Same parse as bin/yitro and the SessionStart hook: SSH and HTTPS remotes,
 # with or without .git, down to owner/repo.
 repo_from_origin() {
   url=$(git -C "$root" config --get remote.origin.url 2>/dev/null) || return 1
@@ -91,7 +98,7 @@ if [ ! -e "$file" ] && [ ! -L "$file" ]; then
     tracker) echo github ;;
     github.repo | name)
       repo=$(repo_from_origin) ||
-        die "no $FILE_REL in $root and no origin remote to take the repo from; run: orca init"
+        die "no $FILE_REL in $root and no origin remote to take the repo from; run: yitro init"
       if [ "$field" = name ]; then echo "${repo##*/}"; else echo "$repo"; fi
       ;;
     *) die "$field is not set: no $FILE_REL in $root, so the tracker is github" ;;

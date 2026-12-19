@@ -1,13 +1,21 @@
 #!/bin/sh
 set -eu
 
-ORCA_URL="${ORCA_URL:-https://github.com/iQonAi/orca.git}"
+for v in URL REF REPO STYLE MODE BIN; do
+  if eval "[ -z \"\${YITRO_$v+x}\" ] && [ -n \"\${ORCA_$v+x}\" ]"; then
+    echo "yitro: ORCA_$v is deprecated; use YITRO_$v" >&2
+    eval "YITRO_$v=\$ORCA_$v"
+    export "YITRO_$v"
+  fi
+done
+
+YITRO_URL="${YITRO_URL:-https://github.com/iQonAi/yitro.git}"
 # The release the piped install checks out - a tag, so `curl | sh` installs a
 # known version rather than whatever main holds today. Bumped on each release.
 # Overridable: ORCA_REF=main follows the branch head (development).
 # Release tags are cut LIGHTWEIGHT: `clone --depth 1 --branch` of an annotated
 # tag prints a spurious "is not a commit!" warning on every install.
-ORCA_REF="${ORCA_REF:-v0.1.0}"
+YITRO_REF="${YITRO_REF:-v0.2.0}"
 
 # Parsed FIRST, before the bootstrap block below. Under `curl | sh -s --
 # --uninstall` the piped copy is the ONLY copy that has seen the flag: if it
@@ -92,9 +100,9 @@ if [ -f "$0" ]; then
   # shellcheck disable=SC1007
   script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" 2>/dev/null && pwd) || script_dir=
 fi
-if [ -z "$script_dir" ] || [ ! -f "$script_dir/agents/orca.md" ]; then
+if [ -z "$script_dir" ] || [ ! -f "$script_dir/agents/yitro.md" ]; then
   # Piped (or stray copy): bootstrap durable checkout, then re-execute from it.
-  ORCA_REPO="${ORCA_REPO:-$HOME/.local/share/orca}"
+  YITRO_REPO="${YITRO_REPO:-$HOME/.local/share/yitro}"
   # A quoted ORCA_REPO="~/x" reaches us with a literal tilde - expand it.
   # SC2088 fires on the `"~"` and `"~/"*` case PATTERNS. It is spurious there:
   # a pattern is only ever matched against, never expanded, so there is no
@@ -105,9 +113,9 @@ if [ -z "$script_dir" ] || [ ! -f "$script_dir/agents/orca.md" ]; then
   # `$HOME/`, never strips the literal `~/`, and resolves "~/x" to "$HOME/~/x"
   # - a directory literally named `~`. test/run.sh covers this case.
   # shellcheck disable=SC2088
-  case "$ORCA_REPO" in
-    "~") ORCA_REPO="$HOME" ;;
-    "~/"*) ORCA_REPO="$HOME/${ORCA_REPO#"~/"}" ;;
+  case "$YITRO_REPO" in
+    "~") YITRO_REPO="$HOME" ;;
+    "~/"*) YITRO_REPO="$HOME/${YITRO_REPO#"~/"}" ;;
   esac
   if [ "$ACTION" != install ]; then
     # Teardown and restore never fetch and never re-execute. Not fetching,
@@ -118,21 +126,21 @@ if [ -z "$script_dir" ] || [ ! -f "$script_dir/agents/orca.md" ]; then
     # because the copy on disk may predate --uninstall and would install.
     # The checkout is a read-only reference here, nothing more; without
     # one, links are still verifiable but copies are not.
-    [ -f "$ORCA_REPO/agents/orca.md" ] || ORCA_REPO=
+    [ -f "$YITRO_REPO/agents/yitro.md" ] || YITRO_REPO=
   else
     command -v git >/dev/null 2>&1 || {
       echo "git is required" >&2
       exit 1
     }
-    if [ ! -f "$ORCA_REPO/agents/orca.md" ]; then
+    if [ ! -f "$YITRO_REPO/agents/yitro.md" ]; then
       # advice.detachedHead off: a clone at a tag is detached by design,
       # and the note git prints about it is noise in a curl | sh install.
       # `--` before the positionals: ORCA_URL and ORCA_REF are operator
       # input, and a value that leads with `-` must reach git as a value,
       # never as an option (`--upload-pack=<cmd>` runs a command).
-      git -c advice.detachedHead=false clone --depth 1 --branch "$ORCA_REF" -- "$ORCA_URL" "$ORCA_REPO" ||
+      git -c advice.detachedHead=false clone --depth 1 --branch "$YITRO_REF" -- "$YITRO_URL" "$YITRO_REPO" ||
         {
-          echo "could not clone orca $ORCA_REF from $ORCA_URL" >&2
+          echo "could not clone yitro $YITRO_REF from $YITRO_URL" >&2
           exit 1
         }
     else
@@ -146,28 +154,30 @@ if [ -z "$script_dir" ] || [ ! -f "$script_dir/agents/orca.md" ]; then
       # line at the end reads it back. A name that is not a tag
       # (ORCA_REF=main) falls through to a plain fetch. A ref that exists
       # nowhere fails here, before anything is installed. `--` as above.
-      git -C "$ORCA_REPO" fetch -q --depth 1 -- "$ORCA_URL" "+refs/tags/$ORCA_REF:refs/tags/$ORCA_REF" 2>/dev/null ||
-        git -C "$ORCA_REPO" fetch -q --depth 1 -- "$ORCA_URL" "$ORCA_REF" ||
+      git -C "$YITRO_REPO" fetch -q --depth 1 -- "$YITRO_URL" "+refs/tags/$YITRO_REF:refs/tags/$YITRO_REF" 2>/dev/null ||
+        git -C "$YITRO_REPO" fetch -q --depth 1 -- "$YITRO_URL" "$YITRO_REF" ||
         {
-          echo "could not fetch $ORCA_REF from $ORCA_URL into $ORCA_REPO" >&2
+          echo "could not fetch $YITRO_REF from $YITRO_URL into $YITRO_REPO" >&2
           exit 1
         }
-      git -C "$ORCA_REPO" checkout -q --detach FETCH_HEAD
+      git -C "$YITRO_REPO" checkout -q --detach FETCH_HEAD
     fi
-    exec "$ORCA_REPO/install.sh" "$@"
+    exec "$YITRO_REPO/install.sh" "$@"
   fi
 else
-  ORCA_REPO="$script_dir"
+  YITRO_REPO="$script_dir"
 fi
+LEGACY_REPO="$HOME/.local/share/orca"
+[ -f "$LEGACY_REPO/agents/orca.md" ] || LEGACY_REPO=
 
 resolve_style() {
-  case "${ORCA_STYLE:-}" in claude | agents)
-    STYLE=$ORCA_STYLE
+  case "${YITRO_STYLE:-}" in claude | agents)
+    STYLE=$YITRO_STYLE
     return 0
     ;;
   esac
   if [ -e /dev/tty ] && (: </dev/tty) 2>/dev/null; then
-    printf 'Install orca for which configuration style?\n' >/dev/tty
+    printf 'Install yitro for which configuration style?\n' >/dev/tty
     printf '  1) claude  - ~/.claude layout, settings.json hook wiring\n' >/dev/tty
     printf '  2) agents  - AGENTS.md convention (Codex/Cursor/Gemini-class)\n' >/dev/tty
     printf 'choice [1/2]: ' >/dev/tty
@@ -184,10 +194,10 @@ resolve_style() {
     # An existing ~/.claude is not consent: inferring the claude style from
     # it edited settings.json on a guess, with only a notice. A value
     # that is set but not a style (a typo in CI) is named, not called unset.
-    if [ -n "${ORCA_STYLE:-}" ]; then
-      echo "no tty and ORCA_STYLE=$ORCA_STYLE is not claude or agents; re-run with ORCA_STYLE=claude or ORCA_STYLE=agents" >&2
+    if [ -n "${YITRO_STYLE:-}" ]; then
+      echo "no tty and YITRO_STYLE=$YITRO_STYLE is not claude or agents; re-run with YITRO_STYLE=claude or YITRO_STYLE=agents" >&2
     else
-      echo "no tty and ORCA_STYLE unset; re-run with ORCA_STYLE=claude or ORCA_STYLE=agents" >&2
+      echo "no tty and YITRO_STYLE unset; re-run with YITRO_STYLE=claude or YITRO_STYLE=agents" >&2
     fi
     exit 2
   fi
@@ -197,11 +207,12 @@ TS=$(date +%Y%m%d-%H%M%S)
 BACKUP_DIR=
 BACKUP_N=0
 BACKUP_DST=
+SETTINGS_SAVED=
 
 backup() { # move an existing target aside, once-per-run dir
   [ -e "$1" ] || [ -L "$1" ] || return 0
   [ -n "$BACKUP_DIR" ] || {
-    BACKUP_DIR="$HOME/.orca-backups/$TS"
+    BACKUP_DIR="$HOME/.yitro-backups/$TS"
     mkdir -p "$BACKUP_DIR"
   }
   # Numbered, so two targets sharing a basename can never overwrite each
@@ -225,17 +236,62 @@ backup() { # move an existing target aside, once-per-run dir
 }
 
 install_one() { # $1 src, $2 dst - link by default, ORCA_MODE=copy to copy
-  if [ "${ORCA_MODE:-link}" = link ] && [ -L "$2" ] && [ "$(readlink "$2")" = "$1" ]; then
+  if [ "${YITRO_MODE:-link}" = link ] && [ -L "$2" ] && [ "$(readlink "$2")" = "$1" ]; then
     echo "    ok: $2 (already linked)"
     return 0
   fi
-  if [ "${ORCA_MODE:-link}" = copy ] && [ -f "$2" ] && [ ! -L "$2" ] && cmp -s "$1" "$2"; then
+  if [ "${YITRO_MODE:-link}" = copy ] && [ -f "$2" ] && [ ! -L "$2" ] && cmp -s "$1" "$2"; then
     echo "    ok: $2 (already current)"
     return 0
   fi
   backup "$2"
-  if [ "${ORCA_MODE:-link}" = link ]; then ln -s "$1" "$2"; else cp "$1" "$2"; fi
+  if [ "${YITRO_MODE:-link}" = link ]; then ln -s "$1" "$2"; else cp "$1" "$2"; fi
   echo "    installed: $2"
+}
+
+retire_legacy() {
+  [ -e "$1" ] || [ -L "$1" ] || return 0
+  installer_made "$1" "$2" && verdict=0 || verdict=$?
+  case "$verdict" in
+    0)
+      backup "$1"
+      echo "    retired: $1 (left by an orca install)"
+      ;;
+    2)
+      echo "    left alone: $1 (cannot verify it without an orca checkout in $HOME/.local/share/orca - remove it yourself if orca installed it)"
+      ;;
+    *)
+      echo "    left alone: $1 (not what the orca installer created - yours, or edited)"
+      ;;
+  esac
+}
+
+migrate_config() {
+  [ -d "$HOME/.config/orca" ] || return 0
+  if [ -z "$1" ]; then
+    echo "    left alone: $HOME/.config/orca (holds no orca token, orca.env, sessions or AGENTS.md)"
+    return 0
+  fi
+  if [ -L "$HOME/.config/orca" ] ||
+    [ -e "$HOME/.config/yitro" ] || [ -L "$HOME/.config/yitro" ]; then
+    echo "    ! not moved: $HOME/.config/orca - yitro reads $HOME/.config/yitro; move token and orca.env (as yitro.env) there yourself"
+    return 0
+  fi
+  mv "$HOME/.config/orca" "$HOME/.config/yitro"
+  echo "    moved: $HOME/.config/orca -> $HOME/.config/yitro"
+  if [ -e "$HOME/.config/yitro/orca.env" ] && [ ! -e "$HOME/.config/yitro/yitro.env" ]; then
+    mv "$HOME/.config/yitro/orca.env" "$HOME/.config/yitro/yitro.env"
+    echo "    moved: $HOME/.config/yitro/orca.env -> $HOME/.config/yitro/yitro.env"
+  fi
+  command -v git >/dev/null 2>&1 || return 0
+  for f in token yitro.env; do
+    [ -e "$HOME/.config/yitro/$f" ] || continue
+    rc=0
+    git -C "$HOME/.config/yitro" check-ignore -q -- "$f" 2>/dev/null || rc=$?
+    if [ "$rc" = 1 ]; then
+      echo "    ! $HOME/.config/yitro/$f is in a git work tree and not ignored there; add it to that repository's .gitignore"
+    fi
+  done
 }
 
 install_claude() {
@@ -245,12 +301,19 @@ install_claude() {
   # a hand-wired `/x/hooks/...` nor, on --uninstall, its own entry.
   # The inner expansion is the trailing run of slashes; the outer strips it.
   CH="${CH%"${CH##*[!/]}"}"
+  retire_legacy "$CH/agents/orca.md" agents/orca.md
+  retire_legacy "$CH/agents/orca-reviewer.md" agents/orca-reviewer.md
+  retire_legacy "$CH/hooks/orca-start-watcher.sh" hooks/orca-start-watcher.sh
+  retire_legacy "$CH/scripts/orca-project.sh" scripts/orca-project.sh
+  if [ -f "$CH/settings.json" ] && grep -q orca-start-watcher "$CH/settings.json"; then
+    unwire_claude_hook "$CH/settings.json" orca-start-watcher.sh
+  fi
   mkdir -p "$CH/agents" "$CH/hooks" "$CH/scripts"
-  install_one "$ORCA_REPO/agents/orca.md" "$CH/agents/orca.md"
-  install_one "$ORCA_REPO/agents/orca-reviewer.md" "$CH/agents/orca-reviewer.md"
-  install_one "$ORCA_REPO/hooks/orca-start-watcher.sh" "$CH/hooks/orca-start-watcher.sh"
-  install_one "$ORCA_REPO/scripts/gh-watch.sh" "$CH/scripts/gh-watch.sh"
-  install_one "$ORCA_REPO/scripts/orca-project.sh" "$CH/scripts/orca-project.sh"
+  install_one "$YITRO_REPO/agents/yitro.md" "$CH/agents/yitro.md"
+  install_one "$YITRO_REPO/agents/yitro-reviewer.md" "$CH/agents/yitro-reviewer.md"
+  install_one "$YITRO_REPO/hooks/yitro-start-watcher.sh" "$CH/hooks/yitro-start-watcher.sh"
+  install_one "$YITRO_REPO/scripts/gh-watch.sh" "$CH/scripts/gh-watch.sh"
+  install_one "$YITRO_REPO/scripts/yitro-project.sh" "$CH/scripts/yitro-project.sh"
   wire_claude_hook "$CH/settings.json"
   install_launcher
 }
@@ -264,9 +327,9 @@ wire_claude_hook() {
     # into settings.json for the harness to read, and the `~` form is what
     # makes the entry dedupe against hand-written ones (see comment above).
     # shellcheck disable=SC2088
-    hook_cmd='~/.claude/hooks/orca-start-watcher.sh'
+    hook_cmd='~/.claude/hooks/yitro-start-watcher.sh'
   else
-    hook_cmd="$CH/hooks/orca-start-watcher.sh"
+    hook_cmd="$CH/hooks/yitro-start-watcher.sh"
   fi
   if ! command -v jq >/dev/null 2>&1; then
     echo "    ! jq not found - add this to $1 under hooks.SessionStart yourself:"
@@ -280,7 +343,7 @@ wire_claude_hook() {
   # Both spellings count, as in unwire_claude_hook; for a custom CLAUDE_HOME
   # they collapse to its own absolute form, so a separate default install
   # never counts as this one.
-  wired=$(jq -nc --arg a "$hook_cmd" --arg b "$CH/hooks/orca-start-watcher.sh" '[$a,$b] | unique')
+  wired=$(jq -nc --arg a "$hook_cmd" --arg b "$CH/hooks/yitro-start-watcher.sh" '[$a,$b] | unique')
   created=0
   [ -f "$1" ] || {
     printf '{}' >"$1"
@@ -293,9 +356,11 @@ wire_claude_hook() {
   fi
   # backup() moved it; work on a restored copy. A file we just created has
   # nothing worth backing up.
-  if [ "$created" = 0 ]; then
+  if [ "$created" = 0 ] && [ -z "$SETTINGS_SAVED" ]; then
+    tmp=$(mktemp)
+    cp "$1" "$tmp"
     backup "$1"
-    cp "$BACKUP_DST" "$1"
+    mv "$tmp" "$1"
   fi
   tmp=$(mktemp)
   jq --argjson e "$entry" '.hooks.SessionStart = ((.hooks.SessionStart // []) + [$e])' "$1" >"$tmp"
@@ -304,13 +369,13 @@ wire_claude_hook() {
 }
 
 install_agents() {
-  BIN="${ORCA_BIN:-$HOME/.local/bin}"
-  mkdir -p "$BIN" "$HOME/.config/orca"
-  install_one "$ORCA_REPO/scripts/gh-watch.sh" "$BIN/gh-watch"
-  install_one "$ORCA_REPO/scripts/orca-project.sh" "$BIN/orca-project"
-  install_one "$ORCA_REPO/agents/orca.md" "$HOME/.config/orca/AGENTS.md"
+  BIN="${YITRO_BIN:-$HOME/.local/bin}"
+  mkdir -p "$BIN" "$HOME/.config/yitro"
+  install_one "$YITRO_REPO/scripts/gh-watch.sh" "$BIN/gh-watch"
+  install_one "$YITRO_REPO/scripts/yitro-project.sh" "$BIN/yitro-project"
+  install_one "$YITRO_REPO/agents/yitro.md" "$HOME/.config/yitro/AGENTS.md"
   install_launcher
-  echo "  note: point your agent at ~/.config/orca/AGENTS.md (e.g. append it to ~/.codex/AGENTS.md)."
+  echo "  note: point your agent at ~/.config/yitro/AGENTS.md (e.g. append it to ~/.codex/AGENTS.md)."
   echo "  note: the SessionStart autostart hook is Claude-specific and was not installed;"
   echo "        launch 'gh-watch <owner>/<repo>' yourself per the playbook."
 }
@@ -321,11 +386,25 @@ install_launcher() {
   # lands beside the agents-style watcher. The token it reads,
   # ~/.config/orca/token, is the user's: never created, backed up or touched
   # by install, --uninstall or --restore.
-  BIN="${ORCA_BIN:-$HOME/.local/bin}"
+  BIN="${YITRO_BIN:-$HOME/.local/bin}"
   mkdir -p "$BIN"
-  install_one "$ORCA_REPO/bin/orca" "$BIN/orca"
-  echo "  note: start orca with '$BIN/orca' from the project (or 'orca', with $BIN on PATH);"
-  echo "        'orca --check' runs the preflight checks without launching."
+  install_one "$YITRO_REPO/bin/yitro" "$BIN/yitro"
+  echo "  note: start yitro with '$BIN/yitro' from the project (or 'yitro', with $BIN on PATH);"
+  echo "        'yitro --check' runs the preflight checks without launching."
+}
+
+retire_orca() {
+  BIN="${YITRO_BIN:-$HOME/.local/bin}"
+  orcas_config=
+  for f in token orca.env sessions AGENTS.md; do
+    if [ -e "$HOME/.config/orca/$f" ] || [ -L "$HOME/.config/orca/$f" ]; then
+      orcas_config=1
+    fi
+  done
+  retire_legacy "$BIN/orca" bin/orca
+  retire_legacy "$BIN/orca-project" scripts/orca-project.sh
+  retire_legacy "$HOME/.config/orca/AGENTS.md" agents/orca.md
+  migrate_config "$orcas_config"
 }
 
 # --- uninstall ---------------------------------------------------------------
@@ -344,7 +423,7 @@ installer_made() { # $1 dst, $2 source path inside the repo
     # piped uninstall still recognize a link made from a different
     # checkout, without accepting a link that merely happens to sit here.
     target=$(readlink "$1")
-    if [ -n "$ORCA_REPO" ] && [ "$target" = "$ORCA_REPO/$2" ]; then
+    if [ -n "$YITRO_REPO" ] && [ "$target" = "$YITRO_REPO/$2" ]; then
       return 0
     fi
     case "$target" in
@@ -356,7 +435,7 @@ installer_made() { # $1 dst, $2 source path inside the repo
       # test on the link itself, not on where we happen to stand.
       /*/"$2")
         root=${target%"/$2"}
-        if [ -f "$root/agents/orca.md" ] && [ -f "$root/install.sh" ]; then
+        if { [ -f "$root/agents/yitro.md" ] || [ -f "$root/agents/orca.md" ]; } && [ -f "$root/install.sh" ]; then
           return 0
         fi
         return 1
@@ -369,8 +448,15 @@ installer_made() { # $1 dst, $2 source path inside the repo
   [ -f "$1" ] || return 1
   # No checkout to compare against (piped uninstall on a machine that has
   # none). Guessing either way is worse than saying so.
-  [ -n "$ORCA_REPO" ] || return 2
-  cmp -s "$ORCA_REPO/$2" "$1" 2>/dev/null
+  compared=
+  for repo in "$YITRO_REPO" "$LEGACY_REPO"; do
+    if [ -n "$repo" ] && [ -f "$repo/$2" ]; then
+      cmp -s "$repo/$2" "$1" 2>/dev/null && return 0
+      compared=1
+    fi
+  done
+  [ -z "$compared" ] || return 1
+  return 2
 }
 
 remove_installed() { # $1 dst, $2 source path inside the repo
@@ -387,8 +473,12 @@ remove_installed() { # $1 dst, $2 source path inside the repo
       fi
       ;;
     2)
-      echo "    ! cannot verify $1 without a local orca checkout - left in place"
-      echo "      (re-run --uninstall from a checkout, e.g. git clone && ./install.sh --uninstall)"
+      if [ -n "$YITRO_REPO" ]; then
+        echo "    ! cannot verify $1: no checkout here holds $2 to compare against - left in place"
+      else
+        echo "    ! cannot verify $1 without a local yitro checkout - left in place"
+        echo "      (re-run --uninstall from a checkout, e.g. git clone && ./install.sh --uninstall)"
+      fi
       LEFT=$((LEFT + 1))
       ;;
     *)
@@ -403,9 +493,9 @@ unwire_claude_hook() {
     # settings.json, not a path to expand. It must match byte-for-byte
     # what the installer wired, or the entry is not found and not removed.
     # shellcheck disable=SC2088
-    hook_cmd='~/.claude/hooks/orca-start-watcher.sh'
+    hook_cmd="~/.claude/hooks/$2"
   else
-    hook_cmd="$CH/hooks/orca-start-watcher.sh"
+    hook_cmd="$CH/hooks/$2"
   fi
   if ! command -v jq >/dev/null 2>&1; then
     echo "    ! jq not found - remove this from $1 under hooks.SessionStart yourself:"
@@ -418,7 +508,7 @@ unwire_claude_hook() {
   # own absolute form, so tearing it down never unwires a separate default
   # install that is still in place.
   if [ "$CH" = "$HOME/.claude" ]; then
-    drop=$(jq -nc --arg a "$hook_cmd" --arg b "$CH/hooks/orca-start-watcher.sh" \
+    drop=$(jq -nc --arg a "$hook_cmd" --arg b "$CH/hooks/$2" \
       '[$a,$b] | unique | map({hooks:[{type:"command",command:.}]})')
   else
     drop=$(jq -nc --arg a "$hook_cmd" '[{hooks:[{type:"command",command:$a}]}]')
@@ -433,8 +523,15 @@ unwire_claude_hook() {
   if [ "$n" = 0 ]; then
     # Nothing of ours in there: do not rewrite the file at all, so an
     # untouched settings.json keeps its own formatting byte-for-byte.
-    echo "    ok: no orca SessionStart entry in $1"
+    echo "    ok: no $2 SessionStart entry in $1"
   else
+    if [ "$ACTION" = install ]; then
+      tmp=$(mktemp)
+      cp "$1" "$tmp"
+      backup "$1"
+      mv "$tmp" "$1"
+      SETTINGS_SAVED=1
+    fi
     tmp=$(mktemp)
     # Surgical: drop only entries equal to what the installer writes, then
     # clean up the containers that leaves empty. Every other key, hook and
@@ -444,7 +541,7 @@ unwire_claude_hook() {
               | if (.hooks.SessionStart | length) == 0 then del(.hooks.SessionStart) else . end
               | if (.hooks | length) == 0 then del(.hooks) else . end
             ' "$1" >"$tmp" && mv "$tmp" "$1"; then
-      echo "    unwired: SessionStart hook in $1"
+      echo "    unwired: $2 SessionStart hook in $1"
     else
       rm -f "$tmp"
       echo "    ! could not rewrite $1 - left as-is"
@@ -454,9 +551,9 @@ unwire_claude_hook() {
   fi
   # An entry the user merged our command INTO is not one we wrote, so it is
   # not removed - but say so rather than leaving a silent leftover.
-  if jq -e '[(.hooks.SessionStart // [])[] | tostring
-               | select(contains("orca-start-watcher"))] | length > 0' "$1" >/dev/null 2>&1; then
-    echo "    note: another SessionStart entry in $1 still references orca-start-watcher.sh; left as-is"
+  if jq -e --arg h "$2" '[(.hooks.SessionStart // [])[] | tostring
+               | select(contains($h))] | length > 0' "$1" >/dev/null 2>&1; then
+    echo "    note: another SessionStart entry in $1 still references $2; left as-is"
   fi
 }
 
@@ -464,28 +561,39 @@ uninstall_claude() {
   CH="${CLAUDE_HOME:-$HOME/.claude}"
   # as in install_claude: `/x/` and `/x//` name the same entry as `/x`
   CH="${CH%"${CH##*[!/]}"}"
+  remove_installed "$CH/agents/yitro.md" agents/yitro.md
+  remove_installed "$CH/agents/yitro-reviewer.md" agents/yitro-reviewer.md
+  remove_installed "$CH/hooks/yitro-start-watcher.sh" hooks/yitro-start-watcher.sh
+  remove_installed "$CH/scripts/gh-watch.sh" scripts/gh-watch.sh
+  remove_installed "$CH/scripts/yitro-project.sh" scripts/yitro-project.sh
   remove_installed "$CH/agents/orca.md" agents/orca.md
   remove_installed "$CH/agents/orca-reviewer.md" agents/orca-reviewer.md
   remove_installed "$CH/hooks/orca-start-watcher.sh" hooks/orca-start-watcher.sh
-  remove_installed "$CH/scripts/gh-watch.sh" scripts/gh-watch.sh
   remove_installed "$CH/scripts/orca-project.sh" scripts/orca-project.sh
-  unwire_claude_hook "$CH/settings.json"
+  unwire_claude_hook "$CH/settings.json" yitro-start-watcher.sh
+  if [ -f "$CH/settings.json" ] && grep -q orca-start-watcher "$CH/settings.json"; then
+    unwire_claude_hook "$CH/settings.json" orca-start-watcher.sh
+  fi
 }
 
 uninstall_agents() {
-  BIN="${ORCA_BIN:-$HOME/.local/bin}"
+  BIN="${YITRO_BIN:-$HOME/.local/bin}"
   remove_installed "$BIN/gh-watch" scripts/gh-watch.sh
+  remove_installed "$BIN/yitro-project" scripts/yitro-project.sh
+  remove_installed "$HOME/.config/yitro/AGENTS.md" agents/yitro.md
   remove_installed "$BIN/orca-project" scripts/orca-project.sh
   remove_installed "$HOME/.config/orca/AGENTS.md" agents/orca.md
   # Only this directory is orca's own; ~/.claude/* and ~/.local/bin belong to
   # the user. rmdir (never rm -r) so a non-empty one is left standing - one
   # holding the launcher's token or session records stays.
+  rmdir "$HOME/.config/yitro" 2>/dev/null || true
   rmdir "$HOME/.config/orca" 2>/dev/null || true
 }
 
 uninstall_launcher() {
   # One path for both styles, so it is swept once, on its own merits.
-  BIN="${ORCA_BIN:-$HOME/.local/bin}"
+  BIN="${YITRO_BIN:-$HOME/.local/bin}"
+  remove_installed "$BIN/yitro" bin/yitro
   remove_installed "$BIN/orca" bin/orca
 }
 
@@ -502,10 +610,10 @@ uninstall() {
   # non-zero when anything remains, so a script can detect it, and the run
   # is idempotent so a re-run after fixing the cause finishes the job.
   LEFT=0
-  if [ -n "$ORCA_REPO" ]; then
-    echo "Uninstalling orca (comparing against $ORCA_REPO)"
+  if [ -n "$YITRO_REPO" ]; then
+    echo "Uninstalling yitro (comparing against $YITRO_REPO)"
   else
-    echo "Uninstalling orca (no local checkout to compare against)"
+    echo "Uninstalling yitro (no local checkout to compare against)"
   fi
   echo "  claude style:"
   uninstall_claude
@@ -513,11 +621,13 @@ uninstall() {
   uninstall_agents
   echo "  launcher (both styles):"
   uninstall_launcher
-  if [ -d "$HOME/.orca-backups" ]; then
-    echo "  note: files the installer replaced are still in $HOME/.orca-backups/"
-    echo "        (untouched by uninstall - list the runs with --restore, put one"
-    echo "        back with --restore <run>)."
-  fi
+  for root in "$HOME/.yitro-backups" "$HOME/.orca-backups"; do
+    if [ -d "$root" ]; then
+      echo "  note: files the installer replaced are still in $root/"
+      echo "        (untouched by uninstall - list the runs with --restore, put one"
+      echo "        back with --restore <run>)."
+    fi
+  done
   if [ "$LEFT" -gt 0 ]; then
     echo "done, but $LEFT item(s) are still installed - see the ! lines above."
     return 1
@@ -536,27 +646,28 @@ uninstall() {
 TAB=$(printf '\t')
 
 list_runs() {
-  root="$HOME/.orca-backups"
-  if [ ! -d "$root" ]; then
-    echo "no backups: $root/ does not exist"
-    return 0
-  fi
-  echo "backup runs in $root/ (put one back with --restore <run>):"
-  found=0
-  for run in "$root"/*/; do
-    [ -d "$run" ] || continue # the unmatched glob itself
-    run=${run%/}
-    found=1
-    echo "  ${run##*/}"
-    if [ -f "$run/MANIFEST" ]; then
-      while IFS="$TAB" read -r name origin; do
-        echo "    $name -> $origin"
-      done <"$run/MANIFEST"
-    else
-      echo "    no manifest: restore by hand from $run/"
-    fi
+  any=0
+  for root in "$HOME/.yitro-backups" "$HOME/.orca-backups"; do
+    [ -d "$root" ] || continue
+    any=1
+    echo "backup runs in $root/ (put one back with --restore <run>):"
+    found=0
+    for run in "$root"/*/; do
+      [ -d "$run" ] || continue # the unmatched glob itself
+      run=${run%/}
+      found=1
+      echo "  ${run##*/}"
+      if [ -f "$run/MANIFEST" ]; then
+        while IFS="$TAB" read -r name origin; do
+          echo "    $name -> $origin"
+        done <"$run/MANIFEST"
+      else
+        echo "    no manifest: restore by hand from $run/"
+      fi
+    done
+    [ "$found" = 1 ] || echo "  (none)"
   done
-  [ "$found" = 1 ] || echo "  (none)"
+  [ "$any" = 1 ] || echo "no backups: neither $HOME/.yitro-backups/ nor $HOME/.orca-backups/ exists"
 }
 
 restore() {
@@ -576,7 +687,8 @@ restore() {
       return 1
       ;;
   esac
-  run="$HOME/.orca-backups/$RESTORE_RUN"
+  run="$HOME/.yitro-backups/$RESTORE_RUN"
+  [ -d "$run" ] || run="$HOME/.orca-backups/$RESTORE_RUN"
   if [ ! -d "$run" ]; then
     echo "unknown run: $RESTORE_RUN (--restore with no argument lists them)" >&2
     return 1
@@ -642,7 +754,9 @@ if [ "$ACTION" = restore ]; then
 fi
 
 resolve_style
-echo "Installing orca ($STYLE style) from $ORCA_REPO"
+echo "Installing yitro ($STYLE style) from $YITRO_REPO"
+LEFT=0
+retire_orca
 case "$STYLE" in
   claude) install_claude ;;
   agents) install_agents ;;
@@ -658,11 +772,11 @@ fi
 # OWN .git counts: a tarball (no .git) unpacked inside some other repository
 # would otherwise have git walk up and report that repository's version.
 version=
-if [ -e "$ORCA_REPO/.git" ]; then
-  version=$(git -C "$ORCA_REPO" describe --tags --exact-match 2>/dev/null ||
-    git -C "$ORCA_REPO" rev-parse --short HEAD 2>/dev/null) || version=
+if [ -e "$YITRO_REPO/.git" ]; then
+  version=$(git -C "$YITRO_REPO" describe --tags --exact-match 2>/dev/null ||
+    git -C "$YITRO_REPO" rev-parse --short HEAD 2>/dev/null) || version=
 fi
 if [ -n "$version" ]; then
-  echo "installed orca $version"
+  echo "installed yitro $version"
 fi
 echo "done."
