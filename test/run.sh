@@ -2109,6 +2109,29 @@ L16_NOTE="! not moved: $IHL16/.config/orca - yitro reads $IHL16/.config/yitro; m
 printf '%s' "$OUTL16" | grep -qF "$L16_NOTE" && L16_SAID=1 || L16_SAID=0
 wassert 'install: a ~/.config/orca token missing from an existing ~/.config/yitro is named' test "$L16_SAID" = 1
 
+IHL18="$INST_TMP/legacy18"
+mkdir -p "$IHL18/.config/orca" "$IHL18/.config/yitro"
+printf 'old\n' >"$IHL18/.config/orca/token"
+printf 'X=1\n' >"$IHL18/.config/orca/orca.env"
+printf 'new\n' >"$IHL18/.config/yitro/token"
+OUTL18="$(YITRO_STYLE=claude HOME="$IHL18" sh "$INSTALL_SH" </dev/null 2>&1)"
+L18_NOTE="! not moved: $IHL18/.config/orca - yitro reads $IHL18/.config/yitro; move token and orca.env (as yitro.env) there yourself"
+printf '%s' "$OUTL18" | grep -qF "$L18_NOTE" && L18_SAID=1 || L18_SAID=0
+wassert 'install: a ~/.config/orca orca.env missing from an existing ~/.config/yitro is named' test "$L18_SAID" = 1
+
+IHL19="$INST_TMP/legacy19"
+mkdir -p "$IHL19/.config/orca" "$IHL19/.config/yitro"
+printf 'old\n' >"$IHL19/.config/orca/token"
+printf 'X=1\n' >"$IHL19/.config/orca/orca.env"
+printf 'new\n' >"$IHL19/.config/yitro/token"
+printf 'Y=2\n' >"$IHL19/.config/yitro/yitro.env"
+OUTL19="$(YITRO_STYLE=claude HOME="$IHL19" sh "$INSTALL_SH" </dev/null 2>&1)"
+printf '%s' "$OUTL19" | grep -qF "! not moved: $IHL19/.config/orca" && L19_SAID=1 || L19_SAID=0
+wassert 'install: a ~/.config/orca whose token and orca.env ~/.config/yitro already holds gets no warning' test "$L19_SAID" = 0
+wassert 'install: a ~/.config/orca whose token and orca.env were copied is left unchanged' \
+  bash -c "grep -q old '$IHL19/.config/orca/token' && grep -q X=1 '$IHL19/.config/orca/orca.env' \
+        && grep -q new '$IHL19/.config/yitro/token' && grep -q Y=2 '$IHL19/.config/yitro/yitro.env'"
+
 IHL11="$INST_TMP/legacy11"
 mkdir -p "$IHL11/dotfiles/orca" "$IHL11/.config"
 printf 'ghp_x\n' >"$IHL11/dotfiles/orca/token"
