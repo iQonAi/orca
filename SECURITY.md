@@ -25,23 +25,34 @@ the repository it manages, and runs a shell on the machine that hosts it. The
 README section [Safety and blast radius](README.md#safety-and-blast-radius)
 holds the detail. In short:
 
-- **yitro acts as the maintainer who runs it.** It uses that account's token
-  and repository write access. What it does on the machine and on the
-  repository is listed under [What yitro can do](README.md#what-yitro-can-do);
+- **yitro acts as the GitHub account whose token the launcher exports.**
+  Set up as the README describes, that is a bot account of its own: the
+  launcher exports the bot's token as `GH_TOKEN`, and yitro has only that
+  token's scopes and the bot's repository write access. Three cases run
+  yitro as another account. A `GH_TOKEN` already exported in your shell
+  wins over the bot's token; the launcher prints a `warn:` line and still
+  starts. `yitro --identity <login>` reads gh's stored token for that one
+  login, which can be your own. A session started with
+  `claude --agent yitro`, without the launcher, uses your own `gh auth`
+  session, and the hook still starts the watcher. Run `yitro --check` and
+  read the `running as <login>` line. What it does on the machine and on
+  the repository is listed under [What yitro can do](README.md#what-yitro-can-do);
   the operations it performs, and the token scopes they need, are under
-  [GitHub token scopes](README.md#github-token-scopes). yitro uses whatever
-  scopes your `gh auth` session already has.
+  [GitHub token scopes](README.md#github-token-scopes).
 - **Issue and PR comments are an instruction channel.** yitro treats any
   `@bot-handle` mention as an instruction to itself, and nothing checks who
   wrote it. Everyone who can comment is inside the trust boundary, and read
   access is enough to comment. On a public repository that is anyone with a
   GitHub account. Run yitro on private repositories only. See
   [Issue and PR comments are an instruction channel](README.md#issue-and-pr-comments-are-an-instruction-channel).
-- **The executable files in this repository are four scripts:** the watcher
-  (`scripts/gh-watch.sh`), the SessionStart hook
-  (`hooks/yitro-start-watcher.sh`), the installer (`install.sh`), and the test
-  suite (`test/run.sh`). The installer wires only the first two into your
-  session. The playbook `agents/yitro.md` is prose that the model follows. See
+- **The executable files in this repository are five scripts:** the launcher
+  (`bin/yitro`), the watcher (`scripts/gh-watch.sh`), the project data reader
+  (`scripts/yitro-project.sh`), the SessionStart hook
+  (`hooks/yitro-start-watcher.sh`), and the installer (`install.sh`). The test
+  suite (`test/run.sh`) is not executable; it runs with `bash test/run.sh`.
+  The installer puts the first four in place, and the hook is the only one
+  it wires into your Claude Code session. The playbook `agents/yitro.md` is
+  prose that the model follows. See
   [What gates a merge](README.md#what-gates-a-merge) and
   [What yitro can do](README.md#what-yitro-can-do).
 - **Merge gates are prompt instructions, not enforced code.** Review, thread
