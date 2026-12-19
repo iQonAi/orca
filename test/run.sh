@@ -3404,21 +3404,21 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   yitro_said 'launcher: a missing env file is skipped with an ok line' \
     "ok: env: $L_HOME/.config/yitro/yitro.env absent; skipped"
   L_ENV="$L_HOME/.config/yitro/yitro.env"
-  printf '%s\n' '# Linear' '' '   ' '  # ORCA_T_MISSING=commented' 'LINEAR_API_KEY=lin_secret' \
-    'ORCA_T_EQ=a=b c' 'ORCA_T_SUB=$(mkdir '"$L_TMP"'/pwned)' >"$L_ENV"
+  printf '%s\n' '# Linear' '' '   ' '  # YITRO_T_MISSING=commented' 'LINEAR_API_KEY=lin_secret' \
+    'YITRO_T_EQ=a=b c' 'YITRO_T_SUB=$(mkdir '"$L_TMP"'/pwned)' >"$L_ENV"
   chmod 600 "$L_ENV"
   run_yitro "$REPO_SSH" --check
   wassert 'launcher: a 0600 env file with comments and blank lines passes --check' test "$YITRO_RC" -eq 0
   yitro_said 'launcher: a 0600 env file is reported with its mode' "ok: env: $L_ENV (mode 0600)"
   yitro_not_said 'launcher: --check never prints an env file value' 'lin_secret'
-  YITRO_ENV=(YITRO_STUB_SHOW='LINEAR_API_KEY ORCA_T_EQ ORCA_T_SUB ORCA_T_MISSING')
+  YITRO_ENV=(YITRO_STUB_SHOW='LINEAR_API_KEY YITRO_T_EQ YITRO_T_SUB YITRO_T_MISSING')
   run_yitro "$REPO_SSH"
   yitro_said 'launcher: an env file key is exported to claude' 'LINEAR_API_KEY=lin_secret'
-  yitro_said 'launcher: an env file value splits on the first = and keeps its spaces' 'ORCA_T_EQ=a=b c'
-  yitro_said 'launcher: an env file value is stored literally' 'ORCA_T_SUB=$(mkdir '"$L_TMP"'/pwned)'
+  yitro_said 'launcher: an env file value splits on the first = and keeps its spaces' 'YITRO_T_EQ=a=b c'
+  yitro_said 'launcher: an env file value is stored literally' 'YITRO_T_SUB=$(mkdir '"$L_TMP"'/pwned)'
   wassert 'launcher: an env file value is never run as shell' test ! -e "$L_TMP/pwned"
   yitro_said 'launcher: with no GH_TOKEN in a file the token file is used' 'GH_TOKEN=ghp_stubtoken'
-  yitro_said 'launcher: a commented-out key is not exported' 'ORCA_T_MISSING=unset'
+  yitro_said 'launcher: a commented-out key is not exported' 'YITRO_T_MISSING=unset'
   wait_record_gone
   YITRO_ENV=(LINEAR_API_KEY=lin_fromenv YITRO_STUB_SHOW=LINEAR_API_KEY)
   run_yitro "$REPO_SSH"
@@ -3446,15 +3446,15 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   # CRLF endings lose their CR, a last line with no newline still counts, and
   # 0400 is as private as 0600
   L_ENVCR="$L_TMP/env-crlf"
-  printf 'ORCA_T_CR=crlf\r\nORCA_T_LAST=last' >"$L_ENVCR"
+  printf 'YITRO_T_CR=crlf\r\nYITRO_T_LAST=last' >"$L_ENVCR"
   chmod 400 "$L_ENVCR"
   YITRO_ENV=(YITRO_ENV_FILE="$L_ENVCR")
   run_yitro "$REPO_SSH" --check
   yitro_said 'launcher: a 0400 env file passes with its own mode' "ok: env: $L_ENVCR (mode 0400)"
-  YITRO_ENV=(YITRO_ENV_FILE="$L_ENVCR" YITRO_STUB_SHOW='ORCA_T_CR ORCA_T_LAST')
+  YITRO_ENV=(YITRO_ENV_FILE="$L_ENVCR" YITRO_STUB_SHOW='YITRO_T_CR YITRO_T_LAST')
   run_yitro "$REPO_SSH"
-  yitro_said 'launcher: a CRLF env file line is exported without the CR' 'ORCA_T_CR=crlf'$'\n'
-  yitro_said 'launcher: an env file last line with no newline is exported' 'ORCA_T_LAST=last'
+  yitro_said 'launcher: a CRLF env file line is exported without the CR' 'YITRO_T_CR=crlf'$'\n'
+  yitro_said 'launcher: an env file last line with no newline is exported' 'YITRO_T_LAST=last'
   wait_record_gone
   # a dangling symlink and an unreadable path both fail; neither is "absent"
   L_ENVDANGLE="$L_TMP/env-dangling"
@@ -3475,9 +3475,9 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   # and a repeated key keeps its first line
   L_ENVNAMES="$L_TMP/env-names"
   printf '%s\n' mode=m_file repo=r_file token=t_file line=l_file key=k_file k=k2_file keep=kp_file \
-    ORCA_T_DUP=first ORCA_T_DUP=second >"$L_ENVNAMES"
+    YITRO_T_DUP=first YITRO_T_DUP=second >"$L_ENVNAMES"
   chmod 600 "$L_ENVNAMES"
-  YITRO_ENV=(YITRO_ENV_FILE="$L_ENVNAMES" YITRO_STUB_SHOW='mode repo token line key k keep ORCA_T_DUP')
+  YITRO_ENV=(YITRO_ENV_FILE="$L_ENVNAMES" YITRO_STUB_SHOW='mode repo token line key k keep YITRO_T_DUP')
   run_yitro "$REPO_SSH"
   yitro_said 'launcher: an env file key named mode is exported' 'mode=m_file'
   yitro_said 'launcher: an env file key named repo is exported' 'repo=r_file'
@@ -3486,7 +3486,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   yitro_said 'launcher: an env file key named key is exported' 'key=k_file'
   yitro_said 'launcher: an env file key named k is exported' 'k=k2_file'
   yitro_said 'launcher: an env file key named keep is exported' 'keep=kp_file'
-  yitro_said 'launcher: a repeated env file key keeps its first line' 'ORCA_T_DUP=first'
+  yitro_said 'launcher: a repeated env file key keeps its first line' 'YITRO_T_DUP=first'
   wait_record_gone
   # names the shell treats as special are refused by line number, never
   # exported and never run: bash evaluates RANDOM and OPTIND as arithmetic,
@@ -3540,17 +3540,17 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   yitro_said 'launcher: outside a git checkout no project env file is read' 'ok: env: no git checkout here; no project env file'
   mkdir -p "${L_PROJ_ENV%/*}"
   L_ENV="$L_HOME/.config/yitro/yitro.env"
-  printf '%s\n' LINEAR_API_KEY=lin_machine ORCA_T_MONLY=m_file >"$L_ENV"
+  printf '%s\n' LINEAR_API_KEY=lin_machine YITRO_T_MONLY=m_file >"$L_ENV"
   chmod 600 "$L_ENV"
   printf '%s\n' LINEAR_API_KEY=lin_project >"$L_PROJ_ENV"
   chmod 600 "$L_PROJ_ENV"
   run_yitro "$REPO_SSH" --check
   wassert 'launcher: a 0600 project env file passes --check' test "$YITRO_RC" -eq 0
   yitro_said 'launcher: a 0600 project env file is reported with its mode' "ok: env: $L_PROJ_ENV (mode 0600)"
-  YITRO_ENV=(YITRO_STUB_SHOW='LINEAR_API_KEY ORCA_T_MONLY')
+  YITRO_ENV=(YITRO_STUB_SHOW='LINEAR_API_KEY YITRO_T_MONLY')
   run_yitro "$REPO_SSH"
   yitro_said 'launcher: the project env file wins over the machine env file' 'LINEAR_API_KEY=lin_project'
-  yitro_said 'launcher: a machine env file key the project file lacks is still exported' 'ORCA_T_MONLY=m_file'
+  yitro_said 'launcher: a machine env file key the project file lacks is still exported' 'YITRO_T_MONLY=m_file'
   wait_record_gone
   YITRO_ENV=(LINEAR_API_KEY=lin_shell YITRO_STUB_SHOW=LINEAR_API_KEY)
   run_yitro "$REPO_SSH"
