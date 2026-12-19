@@ -2099,7 +2099,15 @@ wassert 'install: ~/.config/orca is not moved when ~/.config/yitro exists' \
   bash -c "grep -q old '$IHL3/.config/orca/token' && grep -q new '$IHL3/.config/yitro/token'"
 L3_NOTE="! not moved: $IHL3/.config/orca - yitro reads $IHL3/.config/yitro; move token and orca.env (as yitro.env) there yourself"
 printf '%s' "$OUTL3" | grep -qF "$L3_NOTE" && L3_SAID=1 || L3_SAID=0
-wassert 'install: a ~/.config/orca not moved because ~/.config/yitro exists is named' test "$L3_SAID" = 1
+wassert 'install: a ~/.config/orca whose token ~/.config/yitro already holds gets no warning' test "$L3_SAID" = 0
+
+IHL16="$INST_TMP/legacy16"
+mkdir -p "$IHL16/.config/orca" "$IHL16/.config/yitro"
+printf 'old\n' >"$IHL16/.config/orca/token"
+OUTL16="$(YITRO_STYLE=claude HOME="$IHL16" sh "$INSTALL_SH" </dev/null 2>&1)"
+L16_NOTE="! not moved: $IHL16/.config/orca - yitro reads $IHL16/.config/yitro; move token and orca.env (as yitro.env) there yourself"
+printf '%s' "$OUTL16" | grep -qF "$L16_NOTE" && L16_SAID=1 || L16_SAID=0
+wassert 'install: a ~/.config/orca token missing from an existing ~/.config/yitro is named' test "$L16_SAID" = 1
 
 IHL11="$INST_TMP/legacy11"
 mkdir -p "$IHL11/dotfiles/orca" "$IHL11/.config"
@@ -2111,6 +2119,17 @@ wassert 'install: a symlinked ~/.config/orca is not moved' \
 L11_NOTE="! not moved: $IHL11/.config/orca - yitro reads $IHL11/.config/yitro; move token and orca.env (as yitro.env) there yourself"
 printf '%s' "$OUTL11" | grep -qF "$L11_NOTE" && L11_SAID=1 || L11_SAID=0
 wassert 'install: a symlinked ~/.config/orca that is not moved is named' test "$L11_SAID" = 1
+
+IHL17="$INST_TMP/legacy17"
+mkdir -p "$IHL17/dotfiles/orca" "$IHL17/.config/yitro"
+printf 'ghp_x\n' >"$IHL17/dotfiles/orca/token"
+cp "$IHL17/dotfiles/orca/token" "$IHL17/.config/yitro/token"
+ln -s "$IHL17/dotfiles/orca" "$IHL17/.config/orca"
+OUTL17="$(YITRO_STYLE=agents HOME="$IHL17" sh "$INSTALL_SH" </dev/null 2>&1)"
+printf '%s' "$OUTL17" | grep -qF "! not moved: $IHL17/.config/orca" && L17_SAID=1 || L17_SAID=0
+wassert 'install: a symlinked ~/.config/orca whose token was copied to ~/.config/yitro gets no warning' test "$L17_SAID" = 0
+wassert 'install: a symlinked ~/.config/orca whose token was copied is left in place' \
+  bash -c "test -L '$IHL17/.config/orca' && grep -q ghp_x '$IHL17/dotfiles/orca/token'"
 
 if command -v git >/dev/null 2>&1; then
   IHL12="$INST_TMP/legacy12"
