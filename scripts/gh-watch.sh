@@ -38,18 +38,18 @@
 #               compensates: poll faster while comments flow, and re-read your
 #               own PRs before merging them.
 #
-# LINEAR. The tracker comes from .orca/project.json at the git root of the
-# working directory, read through orca-project.sh, never from a flag. With no
-# file, or with tracker `github`, the watcher polls GitHub only. With tracker
-# `linear` it ALSO polls the open issues of `linear.team` (and of
-# `linear.project`, when set) through the Linear GraphQL API, and those rows
-# join the GitHub rows in one snapshot. Every open issue is read, page by page,
-# up to a page limit; past it the fetch fails. Linear mode needs LINEAR_API_KEY
-# in the environment. The key goes to curl on stdin, so it never shows in
-# argv, on disk or in any output. A failed Linear fetch on the baseline exits
-# 1; after the baseline the last good Linear rows stand in, GitHub is still
-# watched, and stderr gets one line when the failures start and one when they
-# stop.
+# LINEAR. The tracker comes from .yitro/project.json (else the legacy
+# .orca/project.json) at the git root of the working directory, read through
+# yitro-project.sh, never from a flag. With no file, or with tracker `github`,
+# the watcher polls GitHub only. With tracker `linear` it ALSO polls the open
+# issues of `linear.team` (and of `linear.project`, when set) through the
+# Linear GraphQL API, and those rows join the GitHub rows in one snapshot.
+# Every open issue is read, page by page, up to a page limit; past it the
+# fetch fails. Linear mode needs LINEAR_API_KEY in the environment. The key
+# goes to curl on stdin, so it never shows in argv, on disk or in any output.
+# A failed Linear fetch on the baseline exits 1; after the baseline the last
+# good Linear rows stand in, GitHub is still watched, and stderr gets one line
+# when the failures start and one when they stop.
 #
 # SINGLE-INSTANCE PER REPO. Idempotency is this script's OWN invariant,
 # not the caller's: it takes a per-repo pidfile before doing any work. Callers
@@ -64,7 +64,7 @@
 #      holds this repo. --ignore: the set was written. In every case except
 #      --ignore: the caller SHOULD (re)start a watcher.
 #   1  could not start (no repo resolved, unusable state dir, pidfile not
-#      takeable, baseline fetch failed, .orca/project.json unreadable, Linear
+#      takeable, baseline fetch failed, .yitro/project.json unreadable, Linear
 #      tracker without LINEAR_API_KEY), or --ignore was given something that
 #      is not a list of numbers and Linear identifiers -> fix the cause, do
 #      not spin.
@@ -349,28 +349,32 @@ fi
 # start leaves the incumbent running.
 #
 # The reader runs only when the git root of the working directory HAS a
-# .orca/project.json. Without one the watcher is the GitHub watcher it always
-# was: it needs no git repo, since the repo can come from argv, and it needs no
+# .yitro/project.json, or the legacy .orca/project.json the reader falls back
+# to. Without one the watcher is the GitHub watcher it always was: it needs
+# no git repo, since the repo can come from argv, and it needs no
 # reader installed. With one, the reader validates the whole file, and a file
 # it rejects stops the launch: a broken file is never read as a missing one.
 #
 # The reader is looked up where install.sh puts it, beside this script: as
-# `orca-project.sh` (claude style, and a checkout, which is what the tests run)
-# or as `orca-project` (agents style). `orca-project` on PATH is the fallback.
+# `yitro-project.sh` (claude style, and a checkout, which is what the tests run)
+# or as `yitro-project` (agents style). `yitro-project` on PATH is the fallback.
 linear_team=""
 linear_project=""
 project_root="$(git rev-parse --show-toplevel 2>/dev/null)"
-project_file="$project_root/.orca/project.json"
+project_file="$project_root/.yitro/project.json"
+if [ ! -e "$project_file" ] && [ ! -L "$project_file" ]; then
+  project_file="$project_root/.orca/project.json"
+fi
 if [ -n "$project_root" ] && { [ -e "$project_file" ] || [ -L "$project_file" ]; }; then
   reader=""
-  for r in "$(dirname "$0")/orca-project.sh" "$(dirname "$0")/orca-project" "$(command -v orca-project 2>/dev/null)"; do
+  for r in "$(dirname "$0")/yitro-project.sh" "$(dirname "$0")/yitro-project" "$(command -v yitro-project 2>/dev/null)"; do
     if [ -n "$r" ] && [ -f "$r" ]; then
       reader="$r"
       break
     fi
   done
   [ -n "$reader" ] || {
-    echo "orca-project.sh not found beside $0 or on PATH; it is needed to read $project_file"
+    echo "yitro-project.sh not found beside $0 or on PATH; it is needed to read $project_file"
     exit 1
   }
   tracker="$(sh "$reader" tracker)" || {
@@ -378,11 +382,11 @@ if [ -n "$project_root" ] && { [ -e "$project_file" ] || [ -L "$project_file" ];
     exit 1
   }
   if [ "$tracker" = linear ]; then
-    linear_team="$(sh "$reader" linear.team)" || {
+    linear_team="$(sh "$reader" linear.team 2>/dev/null)" || {
       echo "could not read linear.team from $project_file"
       exit 1
     }
-    linear_project="$(sh "$reader" linear.project)" || {
+    linear_project="$(sh "$reader" linear.project 2>/dev/null)" || {
       echo "could not read linear.project from $project_file"
       exit 1
     }
