@@ -2965,16 +2965,16 @@ wassert 'restore: with no backup dir at all, says neither exists' test "$RO3_SAI
 # bin/yitro — the launcher: preflight checks, identity export, single instance
 
 L_TMP="$(mktemp -d)"
-LIVE_ORCAS=()
-reap_live_orcas() {
+LIVE_YITROS=()
+reap_live_yitros() {
   local p c
-  for p in ${LIVE_ORCAS[@]+"${LIVE_ORCAS[@]}"}; do
+  for p in ${LIVE_YITROS[@]+"${LIVE_YITROS[@]}"}; do
     for c in $(pgrep -P "$p" 2>/dev/null); do kill -9 "$c" 2>/dev/null; done
     kill -9 "$p" 2>/dev/null
   done
-  LIVE_ORCAS=()
+  LIVE_YITROS=()
 }
-trap 'reap_live_watchers; reap_live_orcas; chmod u+rwx "$GH_TMP/nowrite" 2>/dev/null; rm -rf "$WATCHER_TMP" "$GH_TMP" "$INST_TMP" "$L_TMP"' EXIT
+trap 'reap_live_watchers; reap_live_yitros; chmod u+rwx "$GH_TMP/nowrite" 2>/dev/null; rm -rf "$WATCHER_TMP" "$GH_TMP" "$INST_TMP" "$L_TMP"' EXIT
 
 # the shim PATH: the system tools the launcher and the stubs use, nothing else
 L_SYS="$L_TMP/sys"
@@ -3755,7 +3755,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
     ORCA_STUB_TOKEN=ghp_stubtoken ORCA_STUB_HOLD=60 sh "$LAUNCHER") >"$L_TMP/held.out" 2>&1 &
   L_HELD=$!
   disown "$L_HELD" 2>/dev/null || true
-  LIVE_ORCAS+=("$L_HELD")
+  LIVE_YITROS+=("$L_HELD")
   for _ in $(seq 1 40); do
     [ "$(cat "$L_RECORD" 2>/dev/null)" = "$L_HELD" ] && break
     sleep 0.25
@@ -3831,7 +3831,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
     ORCA_STUB_TOKEN=ghp_stubtoken ORCA_STUB_HOLD=60 sh "$LAUNCHER") >"$L_TMP/held-xdg.out" 2>&1 &
   L_HELD_XDG=$!
   disown "$L_HELD_XDG" 2>/dev/null || true
-  LIVE_ORCAS+=("$L_HELD_XDG")
+  LIVE_YITROS+=("$L_HELD_XDG")
   for _ in $(seq 1 40); do
     [ "$(cat "$L_XDG_RECORD" 2>/dev/null)" = "$L_HELD_XDG" ] && break
     sleep 0.25
@@ -4028,7 +4028,7 @@ wassert 'restore: leaves the token file mode 0600' test "$(tmode "$L_HOME_TOK/.c
 
 READER="$REPO_ROOT/scripts/yitro-project.sh"
 P_TMP="$(mktemp -d)"
-trap 'reap_live_watchers; reap_live_orcas; chmod u+rwx "$GH_TMP/nowrite" 2>/dev/null; rm -rf "$WATCHER_TMP" "$GH_TMP" "$INST_TMP" "$L_TMP" "$P_TMP"' EXIT
+trap 'reap_live_watchers; reap_live_yitros; chmod u+rwx "$GH_TMP/nowrite" 2>/dev/null; rm -rf "$WATCHER_TMP" "$GH_TMP" "$INST_TMP" "$L_TMP" "$P_TMP"' EXIT
 
 # p_repo <dir> — a git repo with an origin remote and no project file
 p_repo() {
