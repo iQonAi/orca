@@ -3,7 +3,8 @@
 # yitro-project.sh - reads one field of the project data file.
 #
 # Usage: yitro-project.sh <field>
-#   field  tracker | name | github.repo | linear.team | linear.project
+#   field  tracker | name | github.repo | linear.team | linear.project |
+#          persistent
 #
 # Prints the value on one line and exits 0. The file is .yitro/project.json at
 # the git root of the current directory, else the legacy .orca/project.json
@@ -12,7 +13,8 @@
 #
 #   { "version": 1, "name": "Devbox", "tracker": "linear",
 #     "github": { "repo": "iQonAi/devbox-control-plane" },
-#     "linear": { "team": "IQONAI", "project": "Devbox" } }
+#     "linear": { "team": "IQONAI", "project": "Devbox" },
+#     "persistent": true }
 #
 #   version         1, required
 #   name            non-empty string, required
@@ -21,12 +23,14 @@
 #                   either tracker
 #   linear.team     non-empty string, required when tracker is "linear"
 #   linear.project  string, optional; absent prints an empty value
+#   persistent      true or false, optional; absent prints true
 #
 # The whole file is validated on every read, whichever field is asked for, so
 # a consumer never acts on half of a broken file.
 #
 # No file: the defaults are tracker=github, github.repo from the origin
-# remote, and name the repository part of that repo. linear.* is not set.
+# remote, name the repository part of that repo, and persistent=true.
+# linear.* is not set.
 #
 # Exit codes:
 #   0  the value was printed (empty for an absent linear.project)
@@ -49,16 +53,16 @@ die() {
 }
 
 usage() {
-  echo "usage: $PROG <tracker|name|github.repo|linear.team|linear.project>" >&2
+  echo "usage: $PROG <tracker|name|github.repo|linear.team|linear.project|persistent>" >&2
   exit 2
 }
 
 [ $# -eq 1 ] || usage
 field=$1
 case "$field" in
-  tracker | name | github.repo | linear.team | linear.project) ;;
+  tracker | name | github.repo | linear.team | linear.project | persistent) ;;
   -h | --help)
-    echo "usage: $PROG <tracker|name|github.repo|linear.team|linear.project>"
+    echo "usage: $PROG <tracker|name|github.repo|linear.team|linear.project|persistent>"
     exit 0
     ;;
   *) usage ;;
@@ -96,6 +100,7 @@ repo_from_origin() {
 if [ ! -e "$file" ] && [ ! -L "$file" ]; then
   case "$field" in
     tracker) echo github ;;
+    persistent) echo true ;;
     github.repo | name)
       repo=$(repo_from_origin) ||
         die "no $FILE_REL in $root and no origin remote to take the repo from; run: yitro init"
@@ -133,8 +138,11 @@ else .[0] |
   elif .linear != null and (.linear.team | str | not) then err("linear.team must be a non-empty string")
   elif .linear != null and .linear.project != null and (.linear.project | str | not) then
     err("linear.project must be a non-empty string when present")
+  elif .persistent != null and (.persistent | type) != "boolean" then
+    err("persistent must be true or false, not \(.persistent | tojson)")
   elif ($f | startswith("linear.")) and .linear == null then
     err("\($f) is not set (the tracker is \(.tracker))")
+  elif $f == "persistent" then "ok", (.persistent != false)
   else "ok", (getpath($f | split(".")) // "")
   end
 end'

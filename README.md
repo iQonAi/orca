@@ -385,8 +385,11 @@ fails, naming every failure in one run:
 `yitro --check` runs the same checks and exits without launching.
 `yitro --identity <login>` runs as that GitHub account and commits as that
 login; it ignores the shell's `GH_TOKEN` and every `YITRO_GIT_NAME` and
-`YITRO_GIT_EMAIL` for that run (see [Bot identity](#bot-identity)). Anything
-else on the command line is passed through to `claude`.
+`YITRO_GIT_EMAIL` for that run (see [Bot identity](#bot-identity)).
+`yitro --conversational` turns persistent mode off for one session, even when
+`.yitro/project.json` sets `persistent` to `true`. In persistent mode yitro
+posts its questions on the tracker instead of waiting for an answer in the
+terminal. Anything else on the command line is passed through to `claude`.
 
 On session start the hook injects the watcher directive; yitro launches
 `gh-watch.sh <owner>/<repo>` as a background job and begins its cycle:
@@ -465,10 +468,11 @@ names only, never a token or any other secret:
 | `github.repo`    | yes, with either tracker        | `owner/repo`; code and PRs live on GitHub either way |
 | `linear.team`    | when `tracker` is `linear`      | the Linear team |
 | `linear.project` | no                              | the Linear project |
+| `persistent`     | no                              | `true` or `false`; persistent mode for this project, `true` when absent |
 
 Without the file, yitro uses GitHub issues: `tracker` is `github`,
 `github.repo` comes from the `origin` remote, and `name` is the repository
-part of it. The `linear` fields are not set.
+part of it. The `linear` fields are not set, and `persistent` is `true`.
 
 `scripts/yitro-project.sh <field>` reads one field and prints it, for
 example `yitro-project.sh tracker` or `yitro-project.sh linear.team`. It finds
