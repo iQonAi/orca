@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# Test suite for yitro: the SessionStart hook, gh-watch, install.sh, bin/yitro and the project reader.
+# Author: iQonAi-Bot
+# Date: 2026-12-18
+#
 # Hermetic: temp git repos stand in for workspaces, a stub `gh` (and, for the
 # launcher, a stub `claude`) on PATH replaces the network, and
 # GH_WATCH_STATE_DIR redirects pidfiles into a temp dir so a real watcher on
