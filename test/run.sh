@@ -1763,8 +1763,8 @@ if command -v git >/dev/null 2>&1; then
   cp "$LAUNCHER" "$ORIGIN/bin/yitro"
   (
     export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
-      GIT_AUTHOR_NAME=orca-test GIT_AUTHOR_EMAIL=orca-test@example.invalid \
-      GIT_COMMITTER_NAME=orca-test GIT_COMMITTER_EMAIL=orca-test@example.invalid
+      GIT_AUTHOR_NAME=yitro-test GIT_AUTHOR_EMAIL=yitro-test@example.invalid \
+      GIT_COMMITTER_NAME=yitro-test GIT_COMMITTER_EMAIL=yitro-test@example.invalid
     git -C "$ORIGIN" init -q -b main
     git -C "$ORIGIN" add -A
     git -C "$ORIGIN" commit -q -m 'release v0.1.0'
@@ -3024,7 +3024,7 @@ if [ "${args[0]-} ${args[1]-}" = 'auth token' ]; then
   echo "no oauth token found for github.com account ${args[3]-}" >&2
   exit 1
 fi
-stub_login=orca-bot
+stub_login=yitro-bot
 stub_id=424242
 if [ -n "${YITRO_STUB_TOKEN2-}" ] && [ "${GH_TOKEN-}" = "$YITRO_STUB_TOKEN2" ]; then
   stub_login=human
@@ -3145,11 +3145,11 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   # launched, nothing written, and the token itself never on the screen
   run_yitro "$REPO_SSH" --check
   wassert 'launcher: --check with everything in place exits 0' test "$YITRO_RC" -eq 0
-  yitro_said 'launcher: --check names the login it runs as' 'ok: running as orca-bot'
+  yitro_said 'launcher: --check names the login it runs as' 'ok: running as yitro-bot'
   yitro_said 'launcher: --check reports the tools' 'ok: tools: gh, git, jq, claude, printenv on PATH'
   yitro_said 'launcher: --check reports the token file and its mode' "ok: token: $L_TOKEN (mode 0600)"
   yitro_said 'launcher: --check resolves the repo from an SSH origin and reports the permission' \
-    'ok: repo: octocat/hello-world (orca-bot has admin access)'
+    'ok: repo: octocat/hello-world (yitro-bot has admin access)'
   yitro_said 'launcher: --check reports the installed files' \
     "ok: install: claude style; playbook, reviewer agent, hook, watcher and project reader in place under $L_HOME/.claude"
   yitro_said 'launcher: --check reports the wired hook' "ok: install: SessionStart hook wired in $L_HOME/.claude/settings.json"
@@ -3165,18 +3165,18 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   yitro_said 'launcher: an HTTPS origin resolves to owner/repo' 'ok: repo: octocat/hello-world ('
   run_yitro "$REPO_SSH" --check --repo octocat/elsewhere
   wassert 'launcher: --repo exits 0' test "$YITRO_RC" -eq 0
-  yitro_said 'launcher: --repo overrides the detected repo' 'ok: repo: octocat/elsewhere (orca-bot has admin access)'
+  yitro_said 'launcher: --repo overrides the detected repo' 'ok: repo: octocat/elsewhere (yitro-bot has admin access)'
   yitro_said 'launcher: --repo is the repo the instance check uses' 'ok: instance: no other yitro running for octocat/elsewhere'
   run_yitro "$REPO_SSH" --check --repo=octocat/elsewhere
   wassert 'launcher: --repo=owner/repo exits 0' test "$YITRO_RC" -eq 0
-  yitro_said 'launcher: --repo=owner/repo overrides the detected repo' 'ok: repo: octocat/elsewhere (orca-bot has admin access)'
+  yitro_said 'launcher: --repo=owner/repo overrides the detected repo' 'ok: repo: octocat/elsewhere (yitro-bot has admin access)'
 
   # 1. tools: a missing one is named, and every other check still runs
   YITRO_ENV=(PATH="$L_NOCLAUDE:$L_SYS")
   run_yitro "$REPO_SSH" --check
   wassert 'launcher: a missing tool fails --check (exit 1)' test "$YITRO_RC" -eq 1
   yitro_said 'launcher: a missing tool is named' 'fail: tools: claude not on PATH'
-  yitro_said 'launcher: the other checks still run after a missing tool' 'ok: running as orca-bot'
+  yitro_said 'launcher: the other checks still run after a missing tool' 'ok: running as yitro-bot'
   yitro_said 'launcher: the failure count is reported' '1 check(s) failed'
 
   # 3. identity: the token file must exist, be non-empty and be mode 0600 -
@@ -3210,7 +3210,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   run_yitro "$REPO_SSH" --check
   wassert 'launcher: a 0400 token file passes --check' test "$YITRO_RC" -eq 0
   yitro_said 'launcher: a 0400 token file is reported with its own mode' "ok: token: $L_TOK400 (mode 0400)"
-  yitro_said 'launcher: a 0400 token file is used to reach GitHub' 'ok: running as orca-bot'
+  yitro_said 'launcher: a 0400 token file is used to reach GitHub' 'ok: running as yitro-bot'
   # a symlinked token file is judged by the file it points at
   L_TOKLINK="$L_TMP/token-link"
   ln -s "$L_TOKEN" "$L_TOKLINK"
@@ -3274,11 +3274,11 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   run_yitro "$REPO_SSH" --check
   wassert 'launcher: permission read fails --check' test "$YITRO_RC" -eq 1
   yitro_said 'launcher: permission read is named with what is needed' \
-    'fail: repo: orca-bot has read access on octocat/hello-world; write, maintain or admin is needed'
+    'fail: repo: yitro-bot has read access on octocat/hello-world; write, maintain or admin is needed'
   YITRO_ENV=(YITRO_STUB_PERM=write)
   run_yitro "$REPO_SSH" --check
   wassert 'launcher: permission write passes' test "$YITRO_RC" -eq 0
-  yitro_said 'launcher: permission write is reported' 'ok: repo: octocat/hello-world (orca-bot has write access)'
+  yitro_said 'launcher: permission write is reported' 'ok: repo: octocat/hello-world (yitro-bot has write access)'
   run_yitro "$REPO_NONE" --check
   wassert 'launcher: no origin remote fails --check' test "$YITRO_RC" -eq 1
   yitro_said 'launcher: no origin remote is named with the --repo hint' \
@@ -3367,15 +3367,15 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   # arguments, GH_TOKEN and the git identity in its environment
   run_yitro "$REPO_SSH" --resume abc123
   wassert 'launcher: a launch exits with the exec target status' test "$YITRO_RC" -eq 0
-  yitro_said 'launcher: a launch prints the check results first' 'ok: running as orca-bot'
+  yitro_said 'launcher: a launch prints the check results first' 'ok: running as yitro-bot'
   yitro_said 'launcher: a launch execs claude --agent yitro with the extra arguments passed through' \
     'stub claude argv: [--agent] [yitro] [--resume] [abc123]'
   yitro_said 'launcher: GH_TOKEN is exported from the token file' 'GH_TOKEN=ghp_stubtoken'
-  yitro_said 'launcher: the git author name defaults to the login' 'GIT_AUTHOR_NAME=orca-bot'
+  yitro_said 'launcher: the git author name defaults to the login' 'GIT_AUTHOR_NAME=yitro-bot'
   yitro_said 'launcher: the git author email defaults to the id+login noreply address' \
-    'GIT_AUTHOR_EMAIL=424242+orca-bot@users.noreply.github.com'
-  yitro_said 'launcher: the git committer name matches' 'GIT_COMMITTER_NAME=orca-bot'
-  yitro_said 'launcher: the git committer email matches' 'GIT_COMMITTER_EMAIL=424242+orca-bot@users.noreply.github.com'
+    'GIT_AUTHOR_EMAIL=424242+yitro-bot@users.noreply.github.com'
+  yitro_said 'launcher: the git committer name matches' 'GIT_COMMITTER_NAME=yitro-bot'
+  yitro_said 'launcher: the git committer email matches' 'GIT_COMMITTER_EMAIL=424242+yitro-bot@users.noreply.github.com'
   wassert 'launcher: the session record is removed after claude exits' wait_record_gone
   run_yitro "$REPO_SSH"
   yitro_said 'launcher: a launch with no extra arguments execs claude --agent yitro alone' \
@@ -3562,7 +3562,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   run_yitro "$REPO_SSH" --check
   wassert 'launcher: a non-bot GH_TOKEN in the environment still passes --check' test "$YITRO_RC" -eq 0
   yitro_said 'launcher: a non-bot GH_TOKEN in the environment is warned about' \
-    'warn: GH_TOKEN from the environment runs as human, not the bot orca-bot; run yitro --identity orca-bot'
+    'warn: GH_TOKEN from the environment runs as human, not the bot yitro-bot; run yitro --identity yitro-bot'
   yitro_not_said 'launcher: the warning never prints a token' 'ghp_human'
   YITRO_ENV=(GH_TOKEN=ghp_stubtoken)
   run_yitro "$REPO_SSH" --check
@@ -3574,17 +3574,17 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
     'warn: GH_TOKEN from the environment runs as human, and no bot token was found to compare it with; run yitro --identity <bot login>'
   YITRO_ENV=(GH_TOKEN=ghp_human YITRO_STUB_TOKEN2=ghp_human YITRO_GIT_NAME='Shell Name' YITRO_GIT_EMAIL=shell@example.invalid
     YITRO_STUB_SHOW='YITRO_GIT_NAME')
-  run_yitro "$REPO_SSH" --identity orca-bot
+  run_yitro "$REPO_SSH" --identity yitro-bot
   wassert 'launcher: --identity with the token file login launches' test "$YITRO_RC" -eq 0
   yitro_said 'launcher: --identity with the token file login skips the shell GH_TOKEN' 'GH_TOKEN=ghp_stubtoken'
   yitro_said 'launcher: --identity with the token file login uses the token file' "ok: token: $L_TOKEN (mode 0600)"
-  yitro_said 'launcher: --identity with the token file login runs as that login' 'ok: running as orca-bot'
-  yitro_said 'launcher: --identity skips the shell YITRO_GIT_NAME' 'GIT_AUTHOR_NAME=orca-bot'
-  yitro_said 'launcher: --identity skips the shell YITRO_GIT_EMAIL' 'GIT_COMMITTER_EMAIL=424242+orca-bot@users.noreply.github.com'
+  yitro_said 'launcher: --identity with the token file login runs as that login' 'ok: running as yitro-bot'
+  yitro_said 'launcher: --identity skips the shell YITRO_GIT_NAME' 'GIT_AUTHOR_NAME=yitro-bot'
+  yitro_said 'launcher: --identity skips the shell YITRO_GIT_EMAIL' 'GIT_COMMITTER_EMAIL=424242+yitro-bot@users.noreply.github.com'
   yitro_said 'launcher: --identity does not pass the shell YITRO_GIT_NAME on' 'YITRO_GIT_NAME=unset'
   yitro_not_said 'launcher: --identity prints no warning' 'warn:'
   wait_record_gone
-  YITRO_ENV=(GH_TOKEN=ghp_stubtoken YITRO_STUB_TOKEN2=ghp_human YITRO_STUB_ACCOUNTS='orca-bot=ghp_other human=ghp_human'
+  YITRO_ENV=(GH_TOKEN=ghp_stubtoken YITRO_STUB_TOKEN2=ghp_human YITRO_STUB_ACCOUNTS='yitro-bot=ghp_other human=ghp_human'
     YITRO_GIT_NAME='Shell Name' YITRO_STUB_SHOW='YITRO_GIT_NAME')
   run_yitro "$REPO_SSH" --identity human
   wassert 'launcher: --identity with a login in gh accounts launches' test "$YITRO_RC" -eq 0
@@ -3598,7 +3598,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   YITRO_ENV=(YITRO_STUB_TOKEN2=ghp_human YITRO_STUB_ACCOUNTS='human=ghp_human')
   run_yitro "$REPO_SSH" --check --identity human
   yitro_not_said 'launcher: --check never prints the token gh stores for the login' 'ghp_human'
-  YITRO_ENV=(YITRO_STUB_TOKEN2=ghp_human YITRO_STUB_ACCOUNTS='orca-bot=ghp_x human=ghp_human')
+  YITRO_ENV=(YITRO_STUB_TOKEN2=ghp_human YITRO_STUB_ACCOUNTS='yitro-bot=ghp_x human=ghp_human')
   run_yitro "$REPO_SSH" --check --identity HUMAN
   wassert 'launcher: --identity in another case for a gh account passes --check' test "$YITRO_RC" -eq 0
   yitro_said 'launcher: --identity in another case finds the gh account' "ok: token: gh's stored token for human"
@@ -3620,12 +3620,12 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   YITRO_ENV=(YITRO_STUB_TOKEN2=ghp_human YITRO_STUB_ACCOUNTS='human=ghp_stubtoken')
   run_yitro "$REPO_SSH" --check --identity human
   wassert 'launcher: a gh token for another login fails --check' test "$YITRO_RC" -eq 1
-  yitro_said 'launcher: a gh token for another login is named' "fail: identity: gh's stored token for human runs as orca-bot, not human"
+  yitro_said 'launcher: a gh token for another login is named' "fail: identity: gh's stored token for human runs as yitro-bot, not human"
   yitro_not_said 'launcher: a gh token for another login does not run' 'ok: running as'
   YITRO_ENV=(GH_TOKEN=ghp_human YITRO_STUB_TOKEN2=ghp_human)
-  run_yitro "$REPO_SSH" --check --identity=ORCA-Bot
+  run_yitro "$REPO_SSH" --check --identity=yitro-BOT
   wassert 'launcher: --identity in another case passes --check' test "$YITRO_RC" -eq 0
-  yitro_said 'launcher: --identity in another case matches the login' 'ok: running as orca-bot'
+  yitro_said 'launcher: --identity in another case matches the login' 'ok: running as yitro-bot'
   YITRO_ENV=(GH_TOKEN=ghp_human YITRO_STUB_TOKEN2=ghp_human YITRO_STUB_ACCOUNTS='human=ghp_human')
   run_yitro "$REPO_SSH" --check --identity nobody
   wassert 'launcher: --identity with an unknown login fails --check' test "$YITRO_RC" -eq 1
@@ -3663,7 +3663,7 @@ if [[ "$L_SHIM_OK" == 1 ]]; then
   run_yitro "$REPO_SSH" --check
   wassert 'launcher: a machine env file GH_TOKEN passes --check without a token file' test "$YITRO_RC" -eq 0
   yitro_said 'launcher: a machine env file GH_TOKEN is named as the token source' "ok: token: GH_TOKEN from $L_ENV"
-  yitro_said 'launcher: a machine env file GH_TOKEN reaches GitHub' 'ok: running as orca-bot'
+  yitro_said 'launcher: a machine env file GH_TOKEN reaches GitHub' 'ok: running as yitro-bot'
   yitro_not_said 'launcher: --check never prints an env file GH_TOKEN' 'ghp_machine'
   YITRO_ENV=(YITRO_STUB_TOKEN=ghp_machine)
   run_yitro "$REPO_SSH"
