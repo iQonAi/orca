@@ -1,15 +1,4 @@
 #!/usr/bin/env bash
-#
-# run.sh — test suite for orca's watcher components.
-#
-# Covers:
-#   hooks/orca-start-watcher.sh  (SessionStart directive injection)
-#   scripts/gh-watch.sh          (single-instance-per-repo watcher)
-#   install.sh                   (both styles, --uninstall, --restore)
-#   bin/orca                     (the launcher: preflight checks, identity,
-#                                 orca init)
-#   scripts/orca-project.sh      (the project data reader)
-#
 # Hermetic: temp git repos stand in for workspaces, a stub `gh` (and, for the
 # launcher, a stub `claude`) on PATH replaces the network, and
 # GH_WATCH_STATE_DIR redirects pidfiles into a temp dir so a real watcher on
@@ -1518,11 +1507,6 @@ unset GH_WATCH_STATE_DIR
 
 # ---------------------------------------------------------------------------
 # install.sh — style selection, layouts, idempotency
-#
-# Hermetic: every case points HOME at a temp dir, so the real ~/.claude and
-# ~/.local are never touched. ORCA_STYLE bypasses the /dev/tty prompt. The
-# no-tty case runs under setsid (no controlling terminal) so it behaves the
-# same in an interactive shell and in CI.
 
 INSTALL_SH="$REPO_ROOT/install.sh"
 LAUNCHER="$REPO_ROOT/bin/yitro"
@@ -1573,11 +1557,6 @@ wassert 'install: agents style installs watcher + playbook' \
   bash -c "test -e '$IH2/.local/bin/gh-watch' && test -e '$IH2/.config/yitro/AGENTS.md'"
 wassert 'install: agents style creates no ~/.claude' test ! -d "$IH2/.claude"
 
-# no tty, no ORCA_STYLE -> refuse with exit 2 and install nothing, never hang
-# and never guess. An existing ~/.claude used to select the claude style with
-# only a notice, and the install then edited its settings.json: it is
-# now the same refusal, and the directory stays empty. setsid drops the
-# controlling terminal, so /dev/tty cannot be opened, as in CI.
 IH3="$INST_TMP/h3"
 mkdir -p "$IH3"
 IH24="$INST_TMP/h24"
@@ -1701,9 +1680,6 @@ wassert 'install: a hand-wired entry with extra keys inside hooks[] is not dupli
 wassert 'install: a hand-wired entry with extra keys inside hooks[] leaves settings.json untouched' \
   cmp -s "$INST_TMP/h20-settings.before" "$IH20/.claude/settings.json"
 
-# an unrelated entry - a matcher, extra keys, a command of its own - is never
-# taken for the hook: orca is wired beside it, it survives with every key and
-# value intact, and a rerun adds nothing.
 IH21="$INST_TMP/h21"
 mkdir -p "$IH21/.claude"
 printf '%s\n' '{"hooks":{"SessionStart":[{"matcher":"startup","hooks":[{"type":"command","command":"~/.claude/hooks/mine.sh","timeout":5}]}]}}' \
@@ -1718,9 +1694,6 @@ YITRO_STYLE=claude HOME="$IH21" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
 wassert 'install: a rerun beside the unrelated entry keeps exactly two entries' \
   test "$(jq '.hooks.SessionStart | length' "$IH21/.claude/settings.json")" = 2
 
-# ...and so is an entry whose command merely CONTAINS the hook path: wired
-# means equal to it, never a substring of it, or a `.bak` beside the hook
-# would pass for the hook and orca would be left unwired.
 IH26="$INST_TMP/h26"
 mkdir -p "$IH26/.claude"
 printf '%s\n' '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"~/.claude/hooks/yitro-start-watcher.sh.bak"}]}]}}' \
@@ -1779,14 +1752,6 @@ wassert 'install: CLAUDE_HOME with two trailing slashes does not duplicate a han
 wassert 'install: CLAUDE_HOME with two trailing slashes leaves the hand-wired settings.json untouched' \
   cmp -s "$INST_TMP/h27-settings.before" "$CH27/settings.json"
 
-# The piped path clones ORCA_URL at ORCA_REF - a release tag by default - so
-# the origin standing in for github must carry that tag. A temp repo does:
-# the files install.sh installs, copied from the WORKING TREE so the code
-# under test is the code being edited, tagged v0.1.0; an empty commit tagged
-# v0.2.0; and an untagged commit at the head of main. The real checkout will
-# not do - it has no such tag, and in CI it is a shallow, tagless fetch.
-# GIT_CONFIG_GLOBAL and the identity vars keep a developer's own git config
-# (signing, hooks) out of the fixture. file:// keeps every clone offline.
 ORIGIN="$INST_TMP/origin"
 if command -v git >/dev/null 2>&1; then
   mkdir -p "$ORIGIN/agents" "$ORIGIN/hooks" "$ORIGIN/scripts" "$ORIGIN/bin"
@@ -1810,8 +1775,6 @@ if command -v git >/dev/null 2>&1; then
   )
 fi
 
-# piped bootstrap: stdin-fed script ($0 is the shell) must clone to ORCA_REPO
-# and re-exec from the clone - never trust the cwd. file:// keeps it offline.
 if command -v git >/dev/null 2>&1; then
   BOOT="$INST_TMP/boot"
   mkdir -p "$BOOT/home"
@@ -1834,11 +1797,6 @@ else
   printf 'skip: install: piped bootstrap (git unavailable)\n'
 fi
 
-# literal-tilde ORCA_REPO: a QUOTED ORCA_REPO="~/x" reaches install.sh with the
-# tilde unexpanded, so install.sh expands it itself. Before the fix,
-# the strip pattern was itself tilde-expanded and "~/x" resolved to "$HOME/~/x"
-# - cloning into a directory literally named `~` inside the user's home. Only
-# the piped path reaches that code, so these drive it the same way as above.
 if command -v git >/dev/null 2>&1; then
   TH1="$INST_TMP/tilde-slash"
   mkdir -p "$TH1/home"
@@ -1878,10 +1836,6 @@ else
   printf 'skip: install: literal-tilde YITRO_REPO (git unavailable)\n'
 fi
 
-# pinned ref: the piped bootstrap clones ORCA_REF - a release tag - never the
-# head of main, so `curl | sh` installs a known version, and a re-run moves an
-# existing checkout to it. Each case asserts the checkout itself (the tag HEAD
-# sits on, which is what the version line reads back) and then the line.
 if command -v git >/dev/null 2>&1; then
   # default: the pinned tag, present locally so `git describe` can name it
   PIN1="$INST_TMP/pin-default"
@@ -1896,7 +1850,6 @@ if command -v git >/dev/null 2>&1; then
   printf '%s' "$OUTV1" | grep -qxF 'installed yitro v0.2.0' && V1_SAID=1 || V1_SAID=0
   wassert 'install: pinned default reports the version it installed' test "$V1_SAID" = 1
 
-  # ORCA_REF override: another tag ...
   PIN2="$INST_TMP/pin-tag"
   mkdir -p "$PIN2/home"
   OUTV2="$(cd "$INST_TMP" &&
@@ -1909,8 +1862,6 @@ if command -v git >/dev/null 2>&1; then
   printf '%s' "$OUTV2" | grep -qxF 'installed yitro v0.1.0' && V2_SAID=1 || V2_SAID=0
   wassert 'install: YITRO_REF=<tag> reports that tag' test "$V2_SAID" = 1
 
-  # ... and a branch name: ORCA_REF=main is the documented development
-  # setting. Its head carries no tag, so the version line names the commit.
   PIN3="$INST_TMP/pin-main"
   mkdir -p "$PIN3/home"
   OUTV3="$(cd "$INST_TMP" &&
@@ -1981,9 +1932,6 @@ if command -v git >/dev/null 2>&1; then
   wassert 'install: YITRO_REF=-x reaches git as a ref, not as an option' test "$V7_SWITCH" = 0
   wassert 'install: YITRO_REF=-x installs nothing' test ! -d "$PIN7/home/.claude"
 
-  # ORCA_URL is honoured on a re-run: the fetch goes to it, not to whatever
-  # remote the checkout carries - here one with no tags at all - and the
-  # checkout's own remote is left as it was.
   TAGLESS="$INST_TMP/tagless"
   PIN8="$INST_TMP/pin-url"
   mkdir -p "$PIN8/home"
@@ -2270,15 +2218,7 @@ fi
 
 # ---------------------------------------------------------------------------
 # install.sh --uninstall — reverses the install, and only the install
-#
-# The whole point of these cases is the boundary between "the installer made
-# this" and "the user made this". Uninstall removes a path only when it is a
-# symlink into an orca checkout at the installer's own relative path, or a
-# regular file byte-identical to the source it was copied from. Anything else
-# is reported on stdout and left standing, so every case below that plants a
-# user-owned file asserts the file is still there afterwards.
 
-# claude style: install, then uninstall, leaves nothing of orca's
 IH6="$INST_TMP/h6"
 mkdir -p "$IH6"
 YITRO_STYLE=claude HOME="$IH6" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
@@ -2303,9 +2243,6 @@ wassert 'uninstall: rerun exits 0' test "$RCU2" -eq 0
 printf '%s' "$OUTU2" | grep -qE 'removed:|left alone:' && UN_RERUN_CHANGED=1 || UN_RERUN_CHANGED=0
 wassert 'uninstall: rerun touches nothing (idempotent)' test "$UN_RERUN_CHANGED" = 0
 
-# a settings.json the user already had: orca's entry goes, everything else -
-# other SessionStart entries, other hook types, unrelated top-level keys -
-# survives with its values intact.
 IH7="$INST_TMP/h7"
 mkdir -p "$IH7/.claude"
 cat >"$IH7/.claude/settings.json" <<'JSON'
@@ -2333,8 +2270,6 @@ wassert 'uninstall: unrelated keys and other hook types survive intact' \
 wassert 'uninstall: no yitro entry is left in a shared settings.json' \
   bash -c "! grep -q yitro-start-watcher '$IH7/.claude/settings.json'"
 
-# user-owned content sitting at install paths: an edited copy and a symlink
-# pointing somewhere that is not an orca checkout. Neither is ours to delete.
 IH8="$INST_TMP/h8"
 mkdir -p "$IH8"
 YITRO_STYLE=claude YITRO_MODE=copy HOME="$IH8" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
@@ -2358,7 +2293,6 @@ wassert 'uninstall: names on stdout what it left alone' test "$UN_SAID_LEFT" = 1
 wassert 'uninstall: an untouched copy-mode file is still removed' \
   bash -c "test ! -e '$IH8/.claude/hooks/yitro-start-watcher.sh'"
 
-# agents style: the watcher, the playbook, and orca's own ~/.config/orca dir
 IH9="$INST_TMP/h9"
 mkdir -p "$IH9"
 YITRO_STYLE=agents HOME="$IH9" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
@@ -2367,7 +2301,6 @@ RCU4=$?
 wassert 'uninstall: agents style exits 0' test "$RCU4" -eq 0
 wassert 'uninstall: agents style removes the watcher and the playbook' \
   bash -c "test ! -e '$IH9/.local/bin/gh-watch' && test ! -e '$IH9/.config/yitro/AGENTS.md'"
-# rmdir, not rm -r: ~/.config/orca is orca's own, and only if left empty.
 wassert 'uninstall: agents style removes its own empty ~/.config/yitro' \
   test ! -d "$IH9/.config/yitro"
 wassert 'uninstall: agents style leaves ~/.local/bin standing' test -d "$IH9/.local/bin"
@@ -2385,9 +2318,6 @@ wassert 'uninstall: custom CLAUDE_HOME files are removed' \
 wassert 'uninstall: custom CLAUDE_HOME settings.json is unwired' \
   test "$(jq '.hooks.SessionStart // [] | length' "$CH10/settings.json")" = 0
 
-# ...spelled with a trailing slash at uninstall time, it is still the same
-# home: the installer's own entry is found and dropped, where `/x//hooks/...`
-# used to find nothing and report no orca entry.
 IH28="$INST_TMP/h28"
 CH28="$INST_TMP/ch28"
 mkdir -p "$IH28"
@@ -2461,13 +2391,6 @@ fi
 
 # PIPED UNINSTALL MUST NOT INSTALL.
 #
-# `curl ... | sh -s -- --uninstall` is the documented teardown command, and
-# the piped copy is the only copy that has seen the flag. If it re-executed
-# the install.sh already at ~/.local/share/orca, any copy predating
-# --uninstall would ignore the flag and INSTALL - the teardown command doing
-# the exact opposite of what it says, in a curl | sh script. The action is
-# therefore parsed BEFORE the bootstrap block, and uninstall never re-execs.
-#
 # The stale checkout here carries a TRIPWIRE install.sh that cannot be
 # mistaken for a working one: if the bootstrap ever execs it again, it leaves
 # a marker and the case fails. No git and no network are involved.
@@ -2479,8 +2402,6 @@ cp "$REPO_ROOT/agents/yitro.md" "$STALE/agents/yitro.md"
 printf '#!/bin/sh\ntouch "%s/EXECUTED"\nexit 0\n' "$STALE" >"$STALE/install.sh"
 chmod +x "$STALE/install.sh"
 YITRO_STYLE=claude HOME="$IHP/home" sh "$INSTALL_SH" </dev/null >/dev/null 2>&1
-# ORCA_URL is deliberately bogus: if anything tries to fetch, it fails loudly
-# rather than quietly succeeding on a machine that happens to be online.
 OUTP1="$(cd "$INST_TMP" &&
   YITRO_URL="file:///nonexistent-yitro-remote" YITRO_REPO="$STALE" \
     HOME="$IHP/home" sh -s -- --uninstall <"$INSTALL_SH" 2>&1)"
@@ -2511,11 +2432,6 @@ wassert 'uninstall: piped uninstall clones nothing' test ! -e "$IHP2/absent"
 wassert 'uninstall: piped uninstall still removes symlinks without a checkout' \
   bash -c "test ! -L '$IHP2/home/.claude/hooks/yitro-start-watcher.sh'"
 
-# provenance, anchored: install only ever writes ABSOLUTE symlinks, so a
-# RELATIVE target cannot be one of ours. Unanchored, `./agents/orca.md`
-# resolves against the uninstaller's cwd, and the check silently degrades to
-# "am I being run from inside a checkout?" - which the documented invocation
-# always is. This case runs from $REPO_ROOT, the worst case for that bug.
 IH14="$INST_TMP/h14"
 mkdir -p "$IH14/.claude/agents"
 ln -s ./agents/yitro.md "$IH14/.claude/agents/yitro.md"
@@ -2523,9 +2439,6 @@ ln -s ./agents/yitro.md "$IH14/.claude/agents/yitro.md"
 wassert 'uninstall: a RELATIVE symlink target is never ours, even from a checkout' \
   test "$(readlink "$IH14/.claude/agents/yitro.md")" = ./agents/yitro.md
 
-# ...and an absolute link whose root is NOT a checkout is not ours either:
-# the root must carry agents/orca.md AND install.sh, not just the one file
-# the link happens to name.
 IH15="$INST_TMP/h15"
 mkdir -p "$IH15/.claude/agents"
 FAKEROOT="$INST_TMP/fakeroot"
@@ -2536,10 +2449,6 @@ HOME="$IH15" sh "$INSTALL_SH" --uninstall </dev/null >/dev/null 2>&1
 wassert 'uninstall: an absolute link into a NON-checkout root is not ours' \
   test "$(readlink "$IH15/.claude/agents/yitro.md")" = "$FAKEROOT/agents/yitro.md"
 
-# The other half of that rule: a link into a REAL checkout that is not the
-# one uninstalling IS ours. This is the piped case (uninstall run from a
-# different copy than the install came from), so it must not need an exact
-# $ORCA_REPO match. A minimal second checkout stands in for it.
 REPO2="$INST_TMP/repo2"
 mkdir -p "$REPO2/agents" "$REPO2/hooks" "$REPO2/scripts" "$REPO2/bin"
 cp "$INSTALL_SH" "$REPO2/install.sh"
@@ -2556,10 +2465,6 @@ wassert 'uninstall: from a different checkout exits 0' test "$RCU10" -eq 0
 wassert 'uninstall: a link into ANOTHER real checkout is still ours to remove' \
   bash -c "test ! -L '$IH16/.claude/agents/yitro.md' && test ! -L '$IH16/.claude/scripts/gh-watch.sh'"
 
-# A settings.json with no orca entry must not be rewritten AT ALL - not even
-# reformatted. It has a SessionStart array (so the jq filter would happily
-# run and normalize the file) and deliberately compact formatting, which is
-# what makes the "nothing to remove -> do not touch it" short-circuit visible.
 IH17="$INST_TMP/h17"
 mkdir -p "$IH17/.claude"
 printf '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"mine.sh"}]}]},"model":"opus"}' \
@@ -2607,10 +2512,6 @@ for badhome in / // /. /tmp/..; do
   wassert "uninstall: HOME=$badhome is refused (exit 1)" test "$?" -eq 1
 done
 
-# A typo'd flag must not silently fall through to installing. ORCA_STYLE is
-# set so a regression here would INSTALL (and be caught below) rather than
-# exit 2 down the no-style path, which would mask the bug behind the same
-# exit code; the message is asserted for the same reason.
 IHUL="$INST_TMP/legacy-un"
 plant_old_orca "$IHUL"
 printf 'my own playbook\n' >"$IHUL/mine.md"
@@ -2691,9 +2592,6 @@ wassert 'manifest: the settings.json edit kept the user model key' \
 wassert 'manifest: the settings.json edit kept the user SessionStart entry beside yitro' \
   test "$(jq '.hooks.SessionStart | length' "$IM1/.claude/settings.json")" = 2
 
-# agents style: the playbook's destination is AGENTS.md, which shares no
-# basename with the orca.md it is installed from - the case that made a
-# basename-only backup impossible to restore.
 IM2="$INST_TMP/m2"
 mkdir -p "$IM2/.local/bin" "$IM2/.config/yitro"
 printf 'previous watcher\n' >"$IM2/.local/bin/gh-watch"
@@ -2807,9 +2705,6 @@ wassert 'restore: reports the file it left alone as skipped: exists' test "$R3_S
 wassert 'restore: the absent files in the same run are still put back' \
   bash -c "grep -q 'previous hook' '$IM5/.claude/hooks/yitro-start-watcher.sh'"
 
-# agents style, end to end: install over a user's own AGENTS.md and gh-watch,
-# uninstall (which rmdirs the emptied ~/.config/orca), restore. Both come
-# back, AGENTS.md under its own name, with the directory recreated.
 HOME="$IM2" sh "$INSTALL_SH" --uninstall </dev/null >/dev/null 2>&1
 wassert 'restore: (setup) agents-style uninstall removed ~/.config/yitro' test ! -d "$IM2/.config/yitro"
 HOME="$IM2" sh "$INSTALL_SH" --restore "$M2_RUN" </dev/null >/dev/null 2>&1
@@ -2883,10 +2778,6 @@ wassert 'restore: empty HOME exits 1' test "$RCR9" -eq 1
 printf '%s' "$UNOUT5" | grep -q 'refusing to restore' && R9_REFUSED=1 || R9_REFUSED=0
 wassert 'restore: empty HOME says why it refused' test "$R9_REFUSED" = 1
 
-# one action per run, and a flag is never a run name: `--restore --uninstall`
-# used to take `--uninstall` as the run name, and `--uninstall --restore`
-# silently let the last flag win. ORCA_STYLE is set so a fall-through would
-# INSTALL and be caught, not exit 2 down the no-style path.
 IM12="$INST_TMP/m12"
 mkdir -p "$IM12"
 OUTA1="$(YITRO_STYLE=claude HOME="$IM12" sh "$INSTALL_SH" --restore --uninstall </dev/null 2>&1)"
@@ -2908,8 +2799,6 @@ wassert 'install: --restore --uninstal exits 2' test "$RCA3" -eq 2
 printf '%s' "$OUTA3" | grep -qF 'unrecognized option: --uninstal' && A3_SAID=1 || A3_SAID=0
 wassert 'install: a flag after --restore is an unrecognized option, not a run name' test "$A3_SAID" = 1
 
-# the run is a directory NAME: `..` and `x/..` would reach a MANIFEST outside
-# ~/.orca-backups/. One is planted where each spelling resolves.
 IM13="$INST_TMP/m13"
 mkdir -p "$IM13/.yitro-backups/2020/x"
 printf 'planted\t%s\n' "$IM13/pwned" >"$IM13/MANIFEST"
@@ -3074,18 +2963,6 @@ wassert 'restore: with no backup dir at all, says neither exists' test "$RO3_SAI
 
 # ---------------------------------------------------------------------------
 # bin/yitro — the launcher: preflight checks, identity export, single instance
-#
-# Hermetic. PATH is a shim directory holding only the system tools the
-# launcher uses plus a stub `gh` and a stub `claude`, so a tool can be made
-# "missing" whatever the machine has. The stub gh answers `api user` and the
-# collaborator-permission call from canned JSON (through real jq, as gh's
-# --jq would) and accepts ONE token, so "GH_TOKEN was set from the file" is
-# asserted, not assumed. The stub claude prints the argv and the identity it
-# was exec'd with (and the variables ORCA_STUB_SHOW names, and, as `raw`
-# lines, the exec-time environment entries ORCA_STUB_RAW names, which bash
-# would otherwise rewrite for RANDOM or UID), and can hold the session open. HOME, XDG_CONFIG_HOME and
-# CLAUDE_HOME are temp dirs; the install the checks look at is made by
-# install.sh itself, so the check sees exactly what a user's would.
 
 L_TMP="$(mktemp -d)"
 LIVE_ORCAS=()
@@ -3110,17 +2987,6 @@ L_STUBS="$L_TMP/stubs"
 mkdir -p "$L_STUBS"
 cat >"$L_STUBS/gh" <<'STUB'
 #!/usr/bin/env bash
-# canned gh. Accepts one token (ORCA_STUB_TOKEN) as GH_TOKEN, else 401.
-# Answers `api user` and `api repos/<o>/<r>/collaborators/orca-bot/permission`
-# (the permission from ORCA_STUB_PERM, default admin), applying --jq with real
-# jq. ORCA_STUB_CALLS names a file each call's arguments are appended to.
-# ORCA_STUB_WARN is printed on stderr beside a successful `api user`.
-# ORCA_STUB_TOKEN2 is a second accepted token whose login is human (id 777).
-# ORCA_STUB_ACCOUNTS (login=token words) are gh's stored accounts.
-# `auth status --json hosts` lists their logins under github.com. `auth token
-# --user <login>` prints the token stored for <login>, matched in exact case,
-# and ignores GH_TOKEN, as gh does; plain `auth token` prints GH_TOKEN.
-# `pr create --repo <o>/<r> ...` prints the URL of PR 1 on that repo.
 jq_expr=
 args=()
 while [ $# -gt 0 ]; do
@@ -3189,9 +3055,6 @@ if [ -n "$jq_expr" ]; then printf '%s' "$body" | jq -r "$jq_expr"; else printf '
 STUB
 cat >"$L_STUBS/claude" <<'STUB'
 #!/usr/bin/env bash
-# stands in for claude: prints what it was exec'd with, then exits - or, with
-# ORCA_STUB_HOLD set, stays alive that many seconds (TERM ends it) so the
-# session record can be observed while "yitro" runs.
 printf 'stub claude argv:'
 printf ' [%s]' "$@"
 printf '\n'
@@ -3235,9 +3098,6 @@ YITRO_STYLE=claude HOME="$L_HOME" YITRO_BIN="$L_OBIN" sh "$INSTALL_SH" </dev/nul
 L_RECORD="$L_HOME/.config/yitro/sessions/octocat_hello-world"
 L_PROJ_ENV="$(git -C "$REPO_SSH" rev-parse --show-toplevel)/.yitro/yitro.env"
 
-# run_orca <cwd> <argv...> — the launcher under the shim PATH with the temp
-# HOME and identity. ORCA_ENV (an array of VAR=value) adds or overrides
-# variables for one run. Output and exit code land in ORCA_OUT / ORCA_RC.
 ORCA_ENV=()
 run_orca() {
   local cwd="$1"
@@ -3248,8 +3108,6 @@ run_orca() {
   ORCA_RC=$?
   ORCA_ENV=()
 }
-# orca_said <desc> <substr> / orca_not_said <desc> <substr> — ORCA_OUT does
-# (not) contain the literal substring
 orca_said() {
   if [[ "$ORCA_OUT" == *"$2"* ]]; then
     printf 'ok:   %s\n' "$1"
